@@ -222,6 +222,21 @@ public class DurableShardingSpec : AkkaSpec
         await replyProbe.ExpectMsgAsync<Done>();
     }
 
+    [Fact(DisplayName = "Should return the stored sequence number when asking a durable sharding producer")]
+    public async Task Should_ReturnStoredSequenceNumber_When_AskingDurableShardingProducer()
+    {
+        ClusterSharding.Get(Sys);
+        var durable = EventSourcedProducerQueue.Create<Job>(ProducerId, Sys);
+        var producer = CreateTestProbe();
+        var controller = Sys.ActorOf(ShardingProducerController.Create<Job>(ProducerId, TestActor, durable,
+            ShardingProducerController.Settings.Create(Sys)));
+        controller.Tell(new ShardingProducerController.Start<Job>(producer.Ref));
+
+        var next = await producer.ExpectMsgAsync<ShardingProducerController.RequestNext<Job>>();
+        Assert.Equal(1L, await next.AskNextTo("first", new Job("a")).WaitAsync(RemainingOrDefault));
+        Assert.Equal(2L, await next.AskNextTo("second", new Job("b")).WaitAsync(RemainingOrDefault));
+    }
+
     private class Consumer : ReceiveActor
     {
         private readonly TestProbe _consumerProbe;

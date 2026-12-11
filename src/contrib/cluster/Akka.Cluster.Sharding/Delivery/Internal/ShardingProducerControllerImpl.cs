@@ -217,25 +217,8 @@ internal sealed class ShardingProducerController<T> : ReceiveActor, IWithStash, 
             }
         });
 
-        Receive<MessageWithConfirmation<T>>(messageWithConfirmation =>
-        {
-            var (entityId, message, replyTo) = messageWithConfirmation;
-
-            if (DurableQueueRef.IsEmpty)
-            {
-                OnMsg(entityId, message, replyTo.AsOption(), CurrentState.CurrentSeqNr, CurrentState.ReplyAfterStore);
-            }
-            else
-            {
-                EnqueueStore(new DurableProducerQueue.MessageSent<T>(CurrentState.CurrentSeqNr, message, true,
-                    entityId, _timeProvider.Now.Ticks));
-                var newReplyAfterStore = CurrentState.ReplyAfterStore.SetItem(CurrentState.CurrentSeqNr, replyTo);
-                CurrentState = CurrentState with
-                {
-                    CurrentSeqNr = CurrentState.CurrentSeqNr + 1, ReplyAfterStore = newReplyAfterStore
-                };
-            }
-        });
+        Receive<MessageWithConfirmation<T>>(request => ReceiveWithConfirmation(request, returnStoredSequenceNumber: false));
+        Receive<AskWithConfirmation<T>>(ask => ReceiveWithConfirmation(ask.Request, returnStoredSequenceNumber: true));
 
         Receive<StoreMessageSentCompleted<T>>(completed =>
         {
@@ -278,7 +261,7 @@ internal sealed class ShardingProducerController<T> : ReceiveActor, IWithStash, 
     #region Internal Methods
 
     private void OnMsg(EntityId entityId, T msg, Option<IActorRef> replyTo, TotalSeqNr totalSeqNr,
-        ImmutableDictionary<TotalSeqNr, IActorRef> newReplyAfterStore)
+        ImmutableDictionary<TotalSeqNr, StoredReply> newReplyAfterStore)
     {
         var outKey = $"{ProducerId}-{entityId}";
         if (CurrentState.OutStates.TryGetValue(outKey, out var outState))
@@ -394,12 +377,33 @@ internal sealed class ShardingProducerController<T> : ReceiveActor, IWithStash, 
     }
 
 
+    private void ReceiveWithConfirmation(MessageWithConfirmation<T> messageWithConfirmation, bool returnStoredSequenceNumber)
+    {
+        var (entityId, message, replyTo) = messageWithConfirmation;
+
+        if (DurableQueueRef.IsEmpty)
+        {
+            OnMsg(entityId, message, replyTo.AsOption(), CurrentState.CurrentSeqNr, CurrentState.ReplyAfterStore);
+        }
+        else
+        {
+            EnqueueStore(new DurableProducerQueue.MessageSent<T>(CurrentState.CurrentSeqNr, message, true,
+                entityId, _timeProvider.Now.Ticks));
+            var storedReply = new StoredReply(replyTo, returnStoredSequenceNumber);
+            var newReplyAfterStore = CurrentState.ReplyAfterStore.SetItem(CurrentState.CurrentSeqNr, storedReply);
+            CurrentState = CurrentState with
+            {
+                CurrentSeqNr = CurrentState.CurrentSeqNr + 1, ReplyAfterStore = newReplyAfterStore
+            };
+        }
+    }
+
     private void ReceiveStoreMessageSentCompleted(long seqNr, T msg, string entityId)
     {
-        if (CurrentState.ReplyAfterStore.TryGetValue(seqNr, out var replyTo))
+        if (CurrentState.ReplyAfterStore.TryGetValue(seqNr, out var reply))
         {
             _log.Info("Confirmation reply to [{0}] after storage", seqNr);
-            replyTo.Tell(Done.Instance);
+            reply.ReplyTo.Tell(reply.ReturnSequenceNumber ? seqNr : Done.Instance);
         }
 
         var newReplyAfterStore = CurrentState.ReplyAfterStore.Remove(seqNr);

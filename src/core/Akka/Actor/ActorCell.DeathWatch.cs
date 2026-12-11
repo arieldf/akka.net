@@ -97,7 +97,9 @@ namespace Akka.Actor
                 return;
 
             (_state, var customTerminatedMessage) = _state.RemoveTerminated(t.ActorRef); // here we know that it is the SAME ref which was put in
-            ReceiveMessage(customTerminatedMessage.GetOrElse(t));
+            var notification = customTerminatedMessage.GetOrElse(t);
+            CurrentMessage = notification;
+            ReceiveMessage(notification);
         }
 
         /// <summary>

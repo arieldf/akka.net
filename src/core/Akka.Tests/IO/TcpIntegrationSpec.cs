@@ -541,6 +541,24 @@ namespace Akka.Tests.IO
             reply.Should().NotBeNull();
         }
 
+        [Fact(DisplayName = "Should report a failed connect when the local TCP endpoint is occupied")]
+        public async Task Should_ReportCommandFailed_When_LocalEndpointIsInUse()
+        {
+            using var listener = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            listener.ExclusiveAddressUse = true;
+            listener.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+            listener.Listen(1);
+            var endpoint = (IPEndPoint)listener.LocalEndPoint!;
+            var commander = CreateTestProbe();
+            var connect = new Tcp.Connect(endpoint, localAddress: endpoint);
+
+            commander.Send(Sys.Tcp(), connect);
+
+            var failure = await commander.ExpectMsgAsync<Tcp.CommandFailed>(TimeSpan.FromSeconds(3));
+            failure.Cmd.Should().Be(connect);
+            failure.Cause.Value.Should().BeOfType<SocketException>();
+        }
+
         [Fact]
         public async Task Should_report_CommandFailed_when_outgoing_connection_is_refused()
         {

@@ -294,7 +294,7 @@ module Actors =
                 match msg with
                 | :? 'Message as m -> state <- f m
                 | _ -> x.Unhandled msg
-            | Return _ -> x.PostStop()
+            | Return _ -> x.Unhandled msg
         override x.PostStop() =
             base.PostStop ()
             List.iter (fun fn -> fn()) deferables

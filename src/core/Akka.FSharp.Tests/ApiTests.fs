@@ -152,3 +152,20 @@ let ``actor that accepts unit will receive unit message`` () =
     let response = aref <? () |> Async.RunSynchronously
     response
     |> equals "SomethingToReturn"
+
+[<Fact(DisplayName = "Completed actor expressions run deferred cleanup only at termination")>]
+let ``deferred cleanup runs once after a finite computation`` () = task {
+    use sys = ActorSystem.Create("finite-behavior")
+    let mutable cleaned = 0
+    let target = spawn sys "finite" (fun mailbox -> actor {
+        mailbox.Defer(fun () -> System.Threading.Interlocked.Increment(&cleaned) |> ignore)
+        let! (_ : int) = mailbox.Receive()
+        return ()
+    })
+    target.Tell(1)
+    target.Tell(2)
+    target.Tell(3)
+    let! stopped = target.GracefulStop(TimeSpan.FromSeconds(5.))
+    Assert.True(stopped)
+    Assert.Equal(1, cleaned)
+}

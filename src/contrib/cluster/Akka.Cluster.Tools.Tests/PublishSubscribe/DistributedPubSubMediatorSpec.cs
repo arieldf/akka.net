@@ -84,6 +84,50 @@ namespace Akka.Cluster.Tools.Tests.PublishSubscribe
         }
 
 #nullable enable
+        private sealed class LocationActor : ReceiveActor
+        {
+            public LocationActor(string location)
+            {
+                Receive<string>(_ => Sender.Tell(location));
+            }
+        }
+
+        [Fact(DisplayName = "Should select a remote registration after removing the preferred local registration")]
+        public async Task Should_FallBackToRemote_When_LocalRegistrationIsRemoved()
+        {
+            var config = ConfigurationFactory.ParseString("akka.remote.artery.canonical.port = 0")
+                .WithFallback(Sys.Settings.Config);
+            var peer = ActorSystem.Create(Sys.Name, config);
+            try
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                var address = Cluster.Get(Sys).SelfAddress;
+                await Cluster.Get(Sys).JoinAsync(address, timeout.Token);
+                await Cluster.Get(peer).JoinAsync(address, timeout.Token);
+
+                var mediator = DistributedPubSub.Get(Sys).Mediator;
+                var remote = peer.ActorOf(Props.Create(() => new LocationActor("remote")), "location");
+                DistributedPubSub.Get(peer).Mediator.Tell(new Put(remote));
+                var query = new Send("/user/location", "where", localAffinity: true);
+                await AwaitAssertAsync(async () =>
+                    Assert.Equal("remote", await mediator.Ask<string>(query, TimeSpan.FromMilliseconds(500))),
+                    TimeSpan.FromSeconds(10));
+
+                var local = Sys.ActorOf(Props.Create(() => new LocationActor("local")), "location");
+                var probe = CreateTestProbe();
+                probe.Send(mediator, new Put(local));
+                probe.Send(mediator, query);
+                await probe.ExpectMsgAsync("local", TimeSpan.FromSeconds(3));
+                probe.Send(mediator, new Remove("/user/location"));
+                probe.Send(mediator, query);
+                await probe.ExpectMsgAsync("remote", TimeSpan.FromSeconds(3));
+            }
+            finally
+            {
+                await peer.Terminate();
+            }
+        }
+
         [Fact(DisplayName = "GetTopics returns only topic names with a group subscription and a registered actor")]
         public async Task Should_return_only_topic_names_When_group_and_actor_registrations_exist()
         {

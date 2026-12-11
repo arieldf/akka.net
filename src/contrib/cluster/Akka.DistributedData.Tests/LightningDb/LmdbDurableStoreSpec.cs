@@ -77,6 +77,54 @@ namespace Akka.DistributedData.Tests.LightningDb
             }
         }
 
+        [Fact(DisplayName = "Should retry the whole write-behind batch when the LMDB map fills")]
+        public async Task Should_retry_the_whole_batch_when_the_map_fills()
+        {
+            var directory = Directory.CreateTempSubdirectory("akka-lmdb-retry-");
+            var config = ConfigurationFactory.ParseString("akka.cluster.distributed-data.durable.lmdb.map-size = 64 KiB")
+                .WithFallback(StoreConfig(directory, "1s"))
+                .WithFallback(TestConfigs.TestSchedulerConfig);
+            try
+            {
+                await using var kit = new TestKit.Xunit.TestKit(config, output: _output);
+                var probe = kit.CreateTestProbe();
+                var store = await StartStoreAsync(kit, probe);
+                var scheduler = (TestKit.TestScheduler)kit.Sys.Scheduler;
+                var reply = new StoreReply("buffered", "failed", probe.Ref);
+                var node = Cluster.Cluster.Get(kit.Sys).SelfUniqueAddress;
+                var small = new DurableDataEnvelope(GCounter.Empty.Increment(node));
+                var large = new DurableDataEnvelope(new LWWRegister<string>(node, new string('x', 256 * 1024), 1));
+
+                probe.Send(store, new Store("first", small, reply));
+                probe.Send(store, new Store("second", large, reply));
+                await probe.ExpectMsgAsync("buffered", ReplyTimeout);
+                await probe.ExpectMsgAsync("buffered", ReplyTimeout);
+                scheduler.Advance(TimeSpan.FromSeconds(1));
+                probe.Send(store, new Identify("first flush"));
+                await probe.ExpectMsgAsync<ActorIdentity>(id => id.Subject == store, ReplyTimeout);
+                // A fresh reader must see an empty database after the transaction rolls back.
+                await StartStoreAsync(kit, probe);
+
+                probe.Send(store, new Store("second", small, reply));
+                await probe.ExpectMsgAsync("buffered", ReplyTimeout);
+                scheduler.Advance(TimeSpan.FromSeconds(1));
+                probe.Send(store, new Identify("retry"));
+                await probe.ExpectMsgAsync<ActorIdentity>(id => id.Subject == store, ReplyTimeout);
+
+                var readerConfig = kit.Sys.Settings.Config.GetConfig("akka.cluster.distributed-data.durable");
+                var reader = kit.Sys.ActorOf(LmdbDurableStore.Props(readerConfig));
+                probe.Send(reader, LoadAll.Instance);
+                var loaded = await probe.ExpectMsgAsync<LoadData>(ReplyTimeout);
+                Assert.Equal(small.Data, loaded.Data["first"].Data);
+                Assert.Equal(small.Data, loaded.Data["second"].Data);
+                await probe.ExpectMsgAsync<LoadAllCompleted>(ReplyTimeout);
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
         [Theory(DisplayName = "Should_WriteFramedRecords_When_TheSerializerWritesDirectlyToTheBuffer")]
         [InlineData(false, true, false)]
         [InlineData(true, false, false)]

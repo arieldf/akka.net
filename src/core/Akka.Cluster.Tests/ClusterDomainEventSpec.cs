@@ -60,6 +60,31 @@ namespace Akka.Cluster.Tests
                 .BeEquivalentTo(ImmutableList.Create<ClusterEvent.UnreachableMember>());
         }
 
+#nullable enable
+        [Fact(DisplayName = "A seen-only gossip update should report the new observer without publishing a member event")]
+        public void Should_ReportOnlySeenChange_When_GossipReusesTheMemberSet()
+        {
+            var previous = new MembershipState(new Gossip(ImmutableSortedSet.Create(aUp, bUp)), aUp.UniqueAddress);
+            var seen = previous.Seen();
+
+            Assert.Empty(ClusterEvent.DiffMemberEvents(previous, seen));
+            var change = Assert.Single(ClusterEvent.DiffSeen(previous, seen));
+            Assert.Equal(aUp.Address, Assert.Single(change.SeenBy));
+        }
+
+        [Fact(DisplayName = "A changed up number should publish MemberUp even when member addresses and statuses match")]
+        public void Should_PublishMemberUp_When_OnlyTheUpNumberChanges()
+        {
+            var previous = new Gossip(ImmutableSortedSet.Create(aUp, bUp));
+            var updatedMember = aUp.CopyUp(aUp.UpNumber + 1);
+            var current = previous.Copy(members: previous.Members.Remove(aUp).Add(updatedMember));
+
+            var memberEvent = Assert.Single(ClusterEvent.DiffMemberEvents(State(previous), State(current)));
+            var memberUp = Assert.IsType<ClusterEvent.MemberUp>(memberEvent);
+            Assert.Same(updatedMember, memberUp.Member);
+        }
+#nullable restore
+
         [Fact]
         public void DomainEvents_must_be_produced_for_new_members()
         {

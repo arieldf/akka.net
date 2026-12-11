@@ -857,6 +857,7 @@ namespace Akka.Cluster
                     .ToImmutableList();
         }
 
+#nullable enable
         /// <summary>
         /// Compares two <see cref="Gossip"/> instances and uses them to publish the appropriate <see cref="IMemberEvent"/>
         /// for any given change to the membership of the current cluster.
@@ -866,7 +867,7 @@ namespace Akka.Cluster
         /// <returns>A possibly empty set of membership events to be published to all subscribers.</returns>
         internal static ImmutableList<IMemberEvent> DiffMemberEvents(MembershipState oldState, MembershipState newState)
         {
-            if (ReferenceEquals(newState, oldState))
+            if (ReferenceEquals(newState.Members, oldState.Members))
             {
                 return ImmutableList<IMemberEvent>.Empty;
             }
@@ -892,6 +893,7 @@ namespace Akka.Cluster
             // see the old UID leave before the new UID arrives. See https://github.com/akkadotnet/akka.net/issues/8993
             return removedEvents.Concat(memberEvents).ToImmutableList();
         }
+#nullable restore
 
         private static IEnumerable<IMemberEvent> CollectMemberEvents(IEnumerable<Member> members)
         {

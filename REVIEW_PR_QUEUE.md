@@ -1,6 +1,6 @@
 # Akka.NET adversarial review and PR queue
 
-The 81 local topic branches below contain the changes from the review of `33d9226f02982fad4faafcc9002b14b0ff406a9c`. One row is one proposed PR. The package-smoke topic is based on upstream PR 8140. The queue itself lives on `review/pr-queue`. Each topic has its own commits and regression coverage. The PR base is upstream `dev` unless a prerequisite is named. [Reviewed revision](https://github.com/akkadotnet/akka.net/commit/33d9226f02982fad4faafcc9002b14b0ff406a9c)
+The 83 local topic branches below contain the changes from the review of `33d9226f02982fad4faafcc9002b14b0ff406a9c`. One row is one proposed PR. The queue itself lives on `review/pr-queue`. Each topic has its own commits and regression coverage. Seventy-nine topics target upstream `dev` independently, three are stacked on local prerequisites, and one follows upstream PR 8140. [Reviewed revision](https://github.com/akkadotnet/akka.net/commit/33d9226f02982fad4faafcc9002b14b0ff406a9c)
 
 ## Filing order
 
@@ -9,6 +9,7 @@ Start with LMDB transaction errors, durable quorum acknowledgements, SQLite snap
 For a direct-to-dev topic, the command below shows exactly what would go into its PR. It works from the original checkout without switching branches or disturbing working changes.
 
 ```sh
+git branch --list 'fix/review-*'
 git diff --stat 33d9226f0...fix/review-lmdb-write-status
 git log --oneline 33d9226f0..fix/review-lmdb-write-status
 ```
@@ -22,19 +23,27 @@ git push "$FORK_REMOTE" fix/review-lmdb-write-status
 gh pr create --repo akkadotnet/akka.net --base dev --head "$FORK_LOGIN:fix/review-lmdb-write-status"
 ```
 
+Fifteen independent branches add a row at the top of the v1.6 migration ledger. When Git flags that file during a rebase, the following helper combines both sets of rows and keeps the topic row first. It checks the three index stages, preserves already-edited conflict files and leaves staging to the reviewer. Run it without `--apply` to print the proposed file.
+
+```sh
+git show review/pr-queue:resolve-review-ledger.py | python3 - --apply
+```
+
+Review the resolved file. Once it contains both changes, stage the ledger and run `git rebase --continue`.
+
 The checks below ran on .NET 10 unless a row names a different tool. Counts shared by rows describe one combined run. Each of the eleven rows labeled “Shared Streams fixture run” participated in a run of 188 passing tests and five existing skips. The nine hosting, configuration, TestKit, discovery and event-stream branches passed six API approvals together.
 
 ## First submissions
 
 | Change | Local branch and head | Focused verification |
 | --- | --- | --- |
-| Reject failed LMDB writes and retain the buffered batch for retry | `fix/review-lmdb-write-status` <code>d6b107c75</code> | 6 LMDB tests |
+| Reject failed synchronous LMDB writes and retain a failed write-behind batch for retry | `fix/review-lmdb-write-status` <code>d6b107c75</code> | 6 LMDB tests. Write-behind acknowledgements retain their buffered semantics |
 | Require successful durable writes to meet the requested quorum | `fix/review-durable-write-quorums` <code>94b0cffde</code> | 16 write-aggregator tests |
 | Preserve the last committed SQLite checkpoint when a replacement fails | `fix/review-sqlite-snapshot-replacement` <code>959e2f5d6</code> | 18 embedded snapshot tests and 2 API approvals |
 | Serialize durable sharded writes and disregard callbacks from an older producer | `fix/review-sharded-store-order` <code>9e23bfa13</code> | 3 ordering and recovery regressions |
 | Return the committed sequence number through the typed sharded Ask API | `fix/review-sharded-durable-ask-stacked` <code>7841e593a</code><br>Base `fix/review-sharded-store-order` | 13 sharding delivery tests with its base |
 | Clear incomplete chunk groups at durable queue recovery | `fix/review-producer-queue-partial-chunks` <code>bd1a7b3d0</code> | 8 passed and 1 existing skip |
-| Restore typed F# aggregate checkpoints and recover pending at-least-once deliveries | `fix/review-fsharp-aggregate-snapshot` <code>507cc5eed</code> | 25 across the three F# branches; all 3 checkpoint cases passed at the final tip, including an unconfirmed delivery |
+| Restore typed F# aggregate checkpoints and recover pending at-least-once deliveries | `fix/review-fsharp-aggregate-snapshot` <code>ea56aaf63</code> | 25 across the three F# branches. all 3 checkpoint cases passed at the final tip, including an unconfirmed delivery |
 | Enumerate a persistence batch once so events and callbacks stay aligned | `fix/review-persistall-single-enumeration` <code>644a3fb62</code> | 18 persistence tests |
 | Track each member downed while the split-brain resolver holds a lease | `fix/review-sbr-held-lease` <code>16013c229</code> | 105 resolver tests |
 | Report the final output flush error to the materialized result | `fix/review-output-sink-final-flush` <code>6b5cb6c86</code> | Shared Streams fixture run |
@@ -69,7 +78,7 @@ The checks below ran on .NET 10 unless a row names a different tool. Counts shar
 | Propagate the original cause when canceling a split substream | `fix/review-substream-cancellation-cause` <code>12304a493</code> | Shared Streams fixture run |
 | Detach completed stages from a shared kill switch | `fix/review-shared-kill-switch-lifetime` <code>0a197960b</code> | Shared Streams fixture run |
 | Finish TCP unbinding when the last pending flow initializes | `fix/review-tcp-unbind-initialized-flows` <code>1d9599b20</code> | Shared Streams fixture run |
-| Release blocked stream writers and acknowledge drained output | `fix/review-output-stream-cancellation` <code>31ba190e3</code> | Shared Streams fixture run; final AsOutputStream suite 13/13 |
+| Release blocked stream writers and acknowledge drained output | `fix/review-output-stream-cancellation` <code>31ba190e3</code> | Shared Streams fixture run. final AsOutputStream suite 13/13 |
 | Return a routee’s error to the sender during tail chopping | `fix/review-tail-chopping-failures` <code>4c20e6166</code> | 7 combined routing/mailbox/JSON cases |
 | Account for unstashed messages in both priority mailboxes | `fix/review-priority-mailbox-unstash` <code>4769ed3e4</code> | 7 combined routing/mailbox/JSON cases |
 | Preserve object fields when JSON also contains the primitive-marker key | `fix/review-json-primitive-wrapper` <code>bb12e1d48</code> | 7 combined routing/mailbox/JSON cases |
@@ -102,8 +111,9 @@ The checks below ran on .NET 10 unless a row names a different tool. Counts shar
 | Carry recursive selections and wildcard fan-out through remoting | `fix/review-remote-recursive-selection` <code>db4200423</code> | 2 serialization fixture tests |
 | Honor serializer binding specificity and per-call fallback choice | `fix/review-serializer-binding-precedence` <code>21b9e0220</code> | 236 core serialization tests |
 | Release discovery cancellation registrations when cluster-client actors stop | `fix/review-cluster-client-discovery-shutdown` <code>5e6d10e09</code> | 7 cluster-client discovery tests |
-| Complete graceful TCP close before a handler registers | `fix/review-tcp-close-before-register` <code>54535dfc8</code> | Both new loopback cases and the existing handler-watch case passed. Wider close fixture 12/14; both failures reproduced on base |
+| Complete graceful TCP close before a handler registers | `fix/review-tcp-close-before-register` <code>54535dfc8</code> | Both new loopback cases and the existing handler-watch case passed. Wider close fixture 12/14. both failures reproduced on base |
 | Fall back to a remote subscriber after removing the local registration | `fix/review-pubsub-local-tombstone` <code>429d0e6f1</code> | 4 mediator tests, including a two-node fallback |
+| Verify certificate-store renewal without invalidating keys used by active handshakes | `fix/review-tls-store-key-lifetime` <code>d097c488e</code> | 8 real source and authenticated handshake cases passed across held and renewed keys, files and callbacks |
 
 ## Packaging, CI, diagnostics and samples
 
@@ -112,22 +122,23 @@ The checks below ran on .NET 10 unless a row names a different tool. Counts shar
 | Validate the shipped provider migration scripts as the test inputs | `fix/review-reminder-migration-inputs` <code>5ffa7e987</code> | 5 SQLite migration tests. Other two scripts matched by byte comparison |
 | Handle DNS endpoints while logging a TCP stream cancellation | `fix/review-tcp-stream-remote-host` <code>df010408f</code> | Shared Streams fixture run |
 | Bound log retries and surface permanent disk errors | `fix/review-multinode-log-failures` <code>4d077f7ad</code> | 2 lock tests and both real xUnit adapters |
-| Run a Linux Native AOT canary and require its completion marker | `fix/review-reminders-aot-canary` <code>c57bbaebc</code> | Checker, CI configuration and managed cross-process SQLite canary passed. macOS Native AOT publish succeeded. Native execution verification pending |
+| Run a Linux Native AOT canary and require its completion marker | `fix/review-reminders-aot-canary` <code>ba3bbd49b</code> | Managed SQLite restart passed. osx-x64 Native AOT published with 0 new warnings, then exited 137 before usage. Linux native CI pending |
 | Emit machine-readable CPU benchmark CSV in every tested culture | `fix/review-benchmark-invariant-csv` <code>b7092862a</code> | Real seven-column output under de_DE and en_US |
 | Include F# test projects in both incremental unit-test configurations | `fix/review-incremental-fsharp-tests` <code>091bdc3b6</code> | Both real JSON selectors checked using Microsoft.Extensions.FileSystemGlobbing |
 | Run the AppConfig sample against the maintained SQLite persistence plugin | `fix/review-appconfig-example` <code>bef400afd</code> | Built and ran with the default and a changed XML database name |
 | Compile a clean consumer for each packaged xUnit serialization TestKit | `fix/review-serialization-testkit-package-smoke` <code>4fe078d1c</code><br>Base `review/upstream-8140` | Built all six packages from upstream PR 8140 and compiled clean xUnit 2 and xUnit 3 consumers |
-| Check decimal scale and formatting in the current culture across the core tests | `fix/review-semantic-formatter-culture` <code>a14d016a6</code> | 95/95 under de_DE and 95/95 under en_US; all 8 original failures reproduced on base |
+| Check decimal scale and formatting in the current culture across the core tests | `fix/review-semantic-formatter-culture` <code>a14d016a6</code> | 95/95 under both de_DE and en_US. eight base failures reproduced. Semantic logging approval passed in both cultures |
 | Verify every buffered TCP byte and clean EOF even when the kernel confirms close early | `fix/review-tcp-confirmed-close-kernel-buffering` <code>c21a32670</code> | Real loopback transfer checked all 163,840 bytes and clean EOF. Pristine assertion failed before checking either |
+| Exercise TLS closure with the contract supported by each negotiated version | `fix/review-tls-close-protocol-coverage` <code>ed88a5522</code> | Real TLS 1.2 request, reply and close passed on macOS. Local .NET 10 TLS 1.3 server capability was skipped |
 
 ## Filing dependencies and upstream ownership
 
-- Use `fix/review-sharded-durable-ask-stacked` for the public sharded confirmation API. The proof branch `fix/review-sharded-durable-ask` is an alternate implementation of that same change and has no filing slot.
-- PR 8140 contains the exact TestKit project-reference fix. The package-smoke branch adds CI verification for both xUnit package variants on its public head. The original local repair branch `fix/review-serialization-testkit-package` is retained as verification against the reviewed revision. File only the smoke test once the upstream change is available. [Existing packaging fix](https://github.com/akkadotnet/akka.net/pull/8140)
+- Use `fix/review-sharded-durable-ask-stacked` for the public sharded confirmation API. The proof branch `review/proof-sharded-durable-ask` is an alternate implementation of that same change and has no filing slot.
+- PR 8140 contains the exact TestKit project-reference fix. The package-smoke branch adds CI verification for both xUnit package variants on its public head. The original local repair branch `review/proof-serialization-testkit-package` is retained as verification against the reviewed revision. File only the smoke test once the upstream change is available. [Existing packaging fix](https://github.com/akkadotnet/akka.net/pull/8140)
 - The upstream maintainer confirmed four Reminders defects and took ownership of buffered acknowledgements during handover, unreadable timeout rows, configurable SQL identifiers, and the immutable settings builder. The local timeout-scan branch is available to that effort. It keeps unreadable rows recoverable and scans onward. SQLite passed locally. PostgreSQL and SQL Server need live service CI. Fixed-delay acknowledgement retries are deliberate in this version. A switch to exponential backoff needs a retry-policy decision. [Maintainer decision](https://github.com/akkadotnet/akka.net/pull/9207#issuecomment-7600270134) · [Retry tracking](https://github.com/akkadotnet/akka.net/issues/9186) · [Storage tracking](https://github.com/akkadotnet/akka.net/issues/9187)
 - Upstream confirmed loss of unknown subtype data, inaccessible cross-assembly fields, missing nesting bounds and inconsistent cluster application-version errors in Serialization V2. The maintainers closed the bundled patch and retained these issues for the generator work. The subtype work depends on dispatch ordering. The two local generator branches in this queue address separate compile-time name collisions. [Maintainer decision](https://github.com/akkadotnet/akka.net/pull/9211) · [Field and subtype tracking](https://github.com/akkadotnet/akka.net/issues/9197) · [Nesting and version tracking](https://github.com/akkadotnet/akka.net/issues/9196) · [Dispatch ordering](https://github.com/akkadotnet/akka.net/pull/9125)
 - PubSub topic-name decoding and subscriber acknowledgements already have upstream PRs. The local tombstone fix handles ordinary sending after removal of the last local registration. The pinned tree includes the first singleton proxy timeout fix, the sharding buffer wrapper fix, and the TCP handler-watch correction. [Topic-name PR](https://github.com/akkadotnet/akka.net/pull/9238) · [Acknowledgement PR](https://github.com/akkadotnet/akka.net/pull/9232) · [Singleton proxy](https://github.com/akkadotnet/akka.net/pull/9230) · [Sharding buffers](https://github.com/akkadotnet/akka.net/pull/9231) · [TCP/UDP lifecycle](https://github.com/akkadotnet/akka.net/pull/9229)
-- The pinned revision includes earlier channel and hub lifecycle fixes, replica merge and write-behind fixes, and hosting, query and journal-reply fixes. The local LMDB status branch covers the storage engine’s actual write and commit result. An upstream PR also changes the LMDB test fixture’s shutdown procedure. [Hub and stage fixes](https://github.com/akkadotnet/akka.net/pull/9208) · [Distributed data fixes](https://github.com/akkadotnet/akka.net/pull/9209) · [Hosting and persistence](https://github.com/akkadotnet/akka.net/pull/9204) · [LMDB fixture PR](https://github.com/akkadotnet/akka.net/pull/9240)
+- The pinned revision includes earlier channel and hub lifecycle fixes, replica merge and write-behind fixes, and hosting, query and journal-reply fixes. The local LMDB status branch covers the storage engine’s actual write and commit result. Upstream merged a test-only cleanup of the LMDB fixture’s shutdown procedure at `2a0cb5356` after the review started. The local LMDB patch merges cleanly onto it. [Hub and stage fixes](https://github.com/akkadotnet/akka.net/pull/9208) · [Distributed data fixes](https://github.com/akkadotnet/akka.net/pull/9209) · [Hosting and persistence](https://github.com/akkadotnet/akka.net/pull/9204) · [LMDB fixture PR](https://github.com/akkadotnet/akka.net/pull/9240)
 - The original scheduler lifecycle PR is in the pinned revision. The timeout branch verifies that admission closes and work accepted before the timeout drains when the worker returns. The self-disposal branch verifies that a scheduled callback can initiate shutdown and allow outstanding work to finish. [Original lifecycle work](https://github.com/akkadotnet/akka.net/pull/9224) · [Timeout tracking](https://github.com/akkadotnet/akka.net/issues/9226) · [Self-disposal tracking](https://github.com/akkadotnet/akka.net/issues/9225)
 - File-level comparisons found direct overlap in the serialization TestKit project, the generator emitter, the multi-node runner and two TestKit implementation files. Recheck those files when rebasing. The packaging patch verifies a clean consumer, the generator patches address emitted names, and the runner log patch reports permanent write errors. [TestKit conversion](https://github.com/akkadotnet/akka.net/pull/8140) · [Generator ordering](https://github.com/akkadotnet/akka.net/pull/9125) · [Formatter defaults](https://github.com/akkadotnet/akka.net/pull/9165) · [Multi-node reader](https://github.com/akkadotnet/akka.net/pull/9237) · [TestKit nullability](https://github.com/akkadotnet/akka.net/pull/7790)
 - Artery has two independently filable fixes for cross-connection dispatch and numbered messages held through a peer restart. The separate proposal `proposal/review-artery-peer-identity` (`3cc989ff6`) addresses delayed handshake replies and sender sequence resets across incarnations. It describes rolling upgrades and acceptance tests. Maintainer review is the next step for that wire change. Read the proposal with `git show proposal/review-artery-peer-identity:openspec/changes/artery-system-message-peer-identity/proposal.md`. [Artery tracking](https://github.com/akkadotnet/akka.net/issues/9032)
@@ -141,6 +152,12 @@ The checks below ran on .NET 10 unless a row names a different tool. Counts shar
 
 ## Verification and remaining checks
 
-An integrated core run completed 2,259 tests on macOS before the follow-up test corrections. It reported 2,220 passed, 16 failed and 23 skipped. Eight locale assertions reproduced on the pristine revision. The TCP kernel-buffer test, the event-stream retry budget and the platform-specific TLS findings have dedicated follow-up verification.
+The API approval project passed all 36 tests in Release with the host’s default locale on `review/verified-integration` at `2eedd1241`. That snapshot includes all 82 topics based on the reviewed development revision and upstream’s single-file LMDB test correction from #9240. The separate PR 8140 smoke branch was tested against its actual upstream parent by packing six packages and compiling both clean consumers. The filing branches carry their individual migration entries. The verification snapshot omits the shared ledger. The combined LMDB, durable quorum and V2 serialization-boundary suite passed 62/62, including the updated upstream LMDB fixture.
 
-Git’s pairwise merge preflight checked the authored changes for shared source and test files. A separate detached checkout verifies the combined public API.
+An earlier combined core run on macOS recorded 2,220 passed, 16 failed and 23 skipped. Eight failures were culture-specific assertions reproduced on pristine source. Other failures included a TCP test that stopped before examining the bytes, an event-stream assertion whose inner timeout exhausted the outer deadline, and macOS certificate and TLS scenarios. The queue includes the resulting test and documentation corrections.
+
+Git confirmed 79 independent development-branch topics, three local dependent topics and one child of upstream PR 8140. All 82 development-based heads merge cleanly onto the checked upstream revision `2a0cb5356`. All 83 passed `git diff --check`. Thirteen pairs touched the same source or test files and had zero source conflicts. Fifteen topics prepend a release-ledger entry, creating 105 pairwise documentation conflicts when combined. The queue’s helper combines those rows and preserves manual edits. A real topic rebase completed with only its own row in the resulting PR diff. The helper also refused non-additive changes and preserved manual conflict edits.
+
+- **Reminders Native AOT.** Managed execution completed a cross-process SQLite restart. The self-contained osx-x64 publish completed on .NET SDK 10.0.403, and its warning check found no new warnings. The 65 MB Mach-O executable exited with SIGKILL (137) before producing usage output. A minimal native executable built by the same toolchain ran successfully. Signature verification passed for the retained canary. The available host diagnostics did not establish a cause. The Linux native publish-and-run gate requires Linux CI.
+- **Live SQL providers.** Both PostgreSQL and SQL Server built. Their service-backed Reminders fixtures could not start because the Docker daemon was unavailable. SQLite ran locally. Keep live-provider tests on the corresponding PRs.
+- **macOS transport coverage.** The isolated baseline verified three failures in the TLS fixture (23/26 passed). The closure and certificate-store branches exercise the supported TLS 1.2 exchange and key lifetime on this host. The local .NET 10 server cannot exercise a TLS 1.3 loopback pair. The earlier full run also had two intermittent temporary-keychain creation errors. A separate handler-death case logged `Aborted` but sometimes exceeded its two-second receive deadline after 98,304 bytes. Its cause remains open. [TLS 1.2 closure](https://datatracker.ietf.org/doc/html/rfc5246#section-7.2.1) · [TLS 1.3 closure](https://datatracker.ietf.org/doc/html/rfc8446#section-6.1) · [.NET 10 macOS TLS](https://learn.microsoft.com/en-us/dotnet/core/whats-new/dotnet-10/libraries#tls-13-for-macos-client)

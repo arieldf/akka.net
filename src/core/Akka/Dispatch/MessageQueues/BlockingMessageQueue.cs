@@ -5,6 +5,8 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+#nullable enable
+
 using System;
 using System.Threading;
 using Akka.Actor;
@@ -16,7 +18,7 @@ namespace Akka.Dispatch.MessageQueues
     /// </summary>
     public abstract class BlockingMessageQueue : IMessageQueue, IBlockingMessageQueueSemantics
     {
-        private readonly object _lock = new();
+        internal object SyncRoot { get; } = new();
         private TimeSpan _blockTimeOut = TimeSpan.FromSeconds(1);
         /// <summary>
         /// Gets the number of entries in the underlying queue while its synchronization lock is held.
@@ -47,7 +49,7 @@ namespace Akka.Dispatch.MessageQueues
         {
             get
             {
-                lock (_lock)
+                lock (SyncRoot)
                 {
                     return LockedCount;
                 }
@@ -61,7 +63,7 @@ namespace Akka.Dispatch.MessageQueues
         /// <param name="envelope">The message envelope to enqueue.</param>
         public void Enqueue(IActorRef receiver, Envelope envelope)
         {
-            lock (_lock)
+            lock (SyncRoot)
             {
                 LockedEnqueue(envelope);
             }
@@ -74,7 +76,7 @@ namespace Akka.Dispatch.MessageQueues
         /// <returns><c>true</c> if an envelope was removed; otherwise, <c>false</c>.</returns>
         public bool TryDequeue(out Envelope envelope)
         {
-            lock (_lock)
+            lock (SyncRoot)
             {
                 return LockedTryDequeue(out envelope);
             }

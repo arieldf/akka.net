@@ -40,11 +40,13 @@ namespace Akka.Remote.Tests.Serialization
                 new SelectChildName("b"),
                 new SelectParent(),
                 new SelectChildPattern("*"),
-                new SelectChildName("c")
+                new SelectChildName("c"),
+                SelectChildRecursive.Instance
             };
-            var message = new ActorSelectionMessage("hello", elements.ToArray());
+            var message = new ActorSelectionMessage("hello", elements.ToArray(), wildCardFanOut: true);
             var actual = AssertAndReturn(message);
             actual.Message.Should().Be(message.Message);
+            actual.WildCardFanOut.Should().BeTrue();
             for (var i = 0; i < elements.Count; i++)
             {
                 actual.Elements[i].Should().Be(elements[i]);

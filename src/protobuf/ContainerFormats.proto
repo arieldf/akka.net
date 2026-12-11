@@ -12,6 +12,7 @@ package Akka.Remote.Serialization.Proto.Msg;
 message SelectionEnvelope {
   Payload payload = 1;
   repeated Selection pattern = 2;
+  bool wildcard_fan_out = 3;
 }
 
 message Selection {
@@ -20,6 +21,7 @@ message Selection {
     PARENT = 1;
     CHILD_NAME = 2;
     CHILD_PATTERN = 3;
+    CHILD_RECURSIVE = 4;
   }
   PatternType type = 1;
   string matcher = 2;

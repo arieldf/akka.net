@@ -45,25 +45,19 @@ namespace Akka.Remote.Serialization
         {
             if (obj is ActorSelectionMessage sel)
             {
-                var envelope = new Proto.Msg.SelectionEnvelope();
+                var envelope = new Proto.Msg.SelectionEnvelope { WildcardFanOut = sel.WildCardFanOut };
                 envelope.Payload = _payloadSupport.PayloadToProto(sel.Message);
 
                 foreach (var element in sel.Elements)
                 {
-                    Proto.Msg.Selection selection = null;
-                    if (element is SelectChildName m1)
+                    var selection = element switch
                     {
-                        selection = BuildPattern(m1.Name, Proto.Msg.Selection.Types.PatternType.ChildName);
-                    }
-                    else if (element is SelectChildPattern m)
-                    {
-                        selection = BuildPattern(m.PatternStr, Proto.Msg.Selection.Types.PatternType.ChildPattern);
-                    }
-                    else if (element is SelectParent)
-                    {
-                        selection = BuildPattern(null, Proto.Msg.Selection.Types.PatternType.Parent);
-                    }
-
+                        SelectChildName name => BuildPattern(name.Name, Proto.Msg.Selection.Types.PatternType.ChildName),
+                        SelectChildPattern pattern => BuildPattern(pattern.PatternStr, Proto.Msg.Selection.Types.PatternType.ChildPattern),
+                        SelectParent => BuildPattern(null, Proto.Msg.Selection.Types.PatternType.Parent),
+                        SelectChildRecursive => BuildPattern(null, Proto.Msg.Selection.Types.PatternType.ChildRecursive),
+                        _ => throw new SerializationException($"Unknown actor selection element [{element}].")
+                    };
                     envelope.Pattern.Add(selection);
                 }
                 
@@ -83,12 +77,14 @@ namespace Akka.Remote.Serialization
             for (var i = 0; i < selectionEnvelope.Pattern.Count; i++)
             {
                 var p = selectionEnvelope.Pattern[i];
-                if (p.Type == Proto.Msg.Selection.Types.PatternType.ChildName)
-                    elements[i] = new SelectChildName(p.Matcher);
-                if (p.Type == Proto.Msg.Selection.Types.PatternType.ChildPattern)
-                    elements[i] = new SelectChildPattern(p.Matcher);
-                if (p.Type == Proto.Msg.Selection.Types.PatternType.Parent)
-                    elements[i] = new SelectParent();
+                elements[i] = p.Type switch
+                {
+                    Proto.Msg.Selection.Types.PatternType.ChildName => new SelectChildName(p.Matcher),
+                    Proto.Msg.Selection.Types.PatternType.ChildPattern => new SelectChildPattern(p.Matcher),
+                    Proto.Msg.Selection.Types.PatternType.Parent => new SelectParent(),
+                    Proto.Msg.Selection.Types.PatternType.ChildRecursive => SelectChildRecursive.Instance,
+                    _ => throw new SerializationException($"Unknown actor selection pattern [{p.Type}].")
+                };
             }
 
             object message;
@@ -110,7 +106,7 @@ namespace Akka.Remote.Serialization
                     $"{string.Join(",", elements.Select(e => e.ToString()))}]. {system.Serialization.GetMissingSerializerHint(payload.SerializerId)}".TrimEnd(), ex);
             }
 
-            return new ActorSelectionMessage(message, elements);
+            return new ActorSelectionMessage(message, elements, selectionEnvelope.WildcardFanOut);
         }
 
         private static Proto.Msg.Selection BuildPattern(string matcher, Proto.Msg.Selection.Types.PatternType tpe)

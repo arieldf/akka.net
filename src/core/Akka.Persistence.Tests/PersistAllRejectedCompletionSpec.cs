@@ -107,7 +107,14 @@ namespace Akka.Persistence.Tests
                         return;
                     }
 
-                    var events = new[] { new Evt(data + "-1"), new Evt(data + "-2") };
+                    var pending = new Queue<Evt>(new[] { new Evt(data + "-1"), new Evt(data + "-2") });
+                    IEnumerable<Evt> Events()
+                    {
+                        while (pending.TryDequeue(out var e))
+                            yield return e;
+                    }
+
+                    var events = Events();
 
                     void Handle(Evt e)
                     {
@@ -168,6 +175,45 @@ namespace Akka.Persistence.Tests
             {
                 _probe.Tell("failed:" + ((Evt)@event).Data);
             }
+        }
+
+        private sealed class FailingBatchActor : ReceivePersistentActor
+        {
+            public override string PersistenceId { get; } = Guid.NewGuid().ToString();
+
+            public FailingBatchActor(IActorRef probe)
+            {
+                Command<bool>(asyncHandler =>
+                {
+                    try
+                    {
+                        if (asyncHandler)
+                            PersistAll(ThrowingBatch(), _ => Task.CompletedTask);
+                        else
+                            PersistAll(ThrowingBatch(), _ => { });
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        Persist(new Evt("after"), _ => probe.Tell(LastSequenceNr));
+                    }
+                });
+            }
+
+            private static IEnumerable<Evt> ThrowingBatch()
+            {
+                yield return new Evt("uncommitted");
+                throw new InvalidOperationException("Failed to enumerate batch");
+            }
+        }
+
+        [Theory(DisplayName = "An enumeration failure leaves the next event and its sequence number intact")]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task Should_persist_next_event_when_enumerating_batch_fails(bool asyncHandler)
+        {
+            var actor = Sys.ActorOf(Props.Create(() => new FailingBatchActor(TestActor)));
+            actor.Tell(asyncHandler);
+            await ExpectMsgAsync(1L, TimeSpan.FromSeconds(5));
         }
 
         [Theory(DisplayName = "Should_NotRunCompletion_When_JournalRejectsBatch")]

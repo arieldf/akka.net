@@ -411,7 +411,7 @@ namespace Akka.Persistence
 
             void Inv(object o) => handler((TEvent)o);
             var persistents = ImmutableList.CreateBuilder<IPersistentRepresentation>();
-            foreach (var @event in events)
+            foreach (var @event in events as TEvent[] ?? events.ToArray())
             {
                 _pendingStashingPersistInvocations++;
                 _pendingInvocations.AddLast(new StashingHandlerInvocation(@event, Inv));
@@ -434,14 +434,15 @@ namespace Akka.Persistence
         /// <param name="onComplete">The callback to invoke after all events have been persisted and handled.</param>
         public void PersistAll<TEvent>(IEnumerable<TEvent> events, Action<TEvent> handler, Action onComplete)
         {
-            if (events == null || !events.Any())
+            var batch = events as TEvent[] ?? events?.ToArray();
+            if (batch == null || batch.Length == 0)
             {
                 if (onComplete != null)
                     Defer<object>(null, _ => onComplete());
                 return;
             }
 
-            PersistAll(events, handler);
+            PersistAll(batch, handler);
             if (onComplete != null)
                 Defer<object>(null, CompletionUnlessRejected(onComplete));
         }
@@ -457,14 +458,15 @@ namespace Akka.Persistence
         /// <param name="onCompleteAsync">The async callback to invoke after all events have been persisted and handled.</param>
         public void PersistAll<TEvent>(IEnumerable<TEvent> events, Action<TEvent> handler, Func<Task> onCompleteAsync)
         {
-            if (events == null || !events.Any())
+            var batch = events as TEvent[] ?? events?.ToArray();
+            if (batch == null || batch.Length == 0)
             {
                 if (onCompleteAsync != null)
                     Defer<object>(null, async _ => await onCompleteAsync());
                 return;
             }
 
-            PersistAll(events, handler);
+            PersistAll(batch, handler);
             if (onCompleteAsync != null)
                 Defer<object>(null, CompletionUnlessRejected(onCompleteAsync));
         }
@@ -488,7 +490,7 @@ namespace Akka.Persistence
             Func<object, Task> Inv(Func<TEvent, Task> h) => o => h((TEvent)o);
             var asyncInv = Inv(handler);
             var persistents = ImmutableList.CreateBuilder<IPersistentRepresentation>();
-            foreach (var @event in events)
+            foreach (var @event in events as TEvent[] ?? events.ToArray())
             {
                 _pendingStashingPersistInvocations++;
                 _pendingInvocations.AddLast(new StashingAsyncHandlerInvocation(@event, asyncInv));
@@ -511,14 +513,15 @@ namespace Akka.Persistence
         /// <param name="onComplete">The callback to invoke after all events have been persisted and handled.</param>
         public void PersistAll<TEvent>(IEnumerable<TEvent> events, Func<TEvent, Task> handler, Action onComplete)
         {
-            if (events == null || !events.Any())
+            var batch = events as TEvent[] ?? events?.ToArray();
+            if (batch == null || batch.Length == 0)
             {
                 if (onComplete != null)
                     Defer<object>(null, _ => onComplete());
                 return;
             }
 
-            PersistAll(events, handler);
+            PersistAll(batch, handler);
             if (onComplete != null)
                 Defer<object>(null, CompletionUnlessRejected(onComplete));
         }
@@ -534,14 +537,15 @@ namespace Akka.Persistence
         /// <param name="onCompleteAsync">The async callback to invoke after all events have been persisted and handled.</param>
         public void PersistAll<TEvent>(IEnumerable<TEvent> events, Func<TEvent, Task> handler, Func<Task> onCompleteAsync)
         {
-            if (events == null || !events.Any())
+            var batch = events as TEvent[] ?? events?.ToArray();
+            if (batch == null || batch.Length == 0)
             {
                 if (onCompleteAsync != null)
                     Defer<object>(null, async _ => await onCompleteAsync());
                 return;
             }
 
-            PersistAll(events, handler);
+            PersistAll(batch, handler);
             if (onCompleteAsync != null)
                 Defer<object>(null, CompletionUnlessRejected(onCompleteAsync));
         }
@@ -650,14 +654,15 @@ namespace Akka.Persistence
         /// <param name="onComplete">The callback to invoke after all events have been persisted and handled.</param>
         public void PersistAllAsync<TEvent>(IEnumerable<TEvent> events, Action<TEvent> handler, Action onComplete)
         {
-            if (events == null || !events.Any())
+            var batch = events as TEvent[] ?? events?.ToArray();
+            if (batch == null || batch.Length == 0)
             {
                 if (onComplete != null)
                     DeferAsync<object>(null, _ => onComplete());
                 return;
             }
 
-            PersistAllAsync(events, handler);
+            PersistAllAsync(batch, handler);
             if (onComplete != null)
                 DeferAsync<object>(null, CompletionUnlessRejected(onComplete));
         }
@@ -674,14 +679,15 @@ namespace Akka.Persistence
         /// <param name="onCompleteAsync">The async callback to invoke after all events have been persisted and handled.</param>
         public void PersistAllAsync<TEvent>(IEnumerable<TEvent> events, Action<TEvent> handler, Func<Task> onCompleteAsync)
         {
-            if (events == null || !events.Any())
+            var batch = events as TEvent[] ?? events?.ToArray();
+            if (batch == null || batch.Length == 0)
             {
                 if (onCompleteAsync != null)
                     DeferAsync<object>(null, async _ => await onCompleteAsync());
                 return;
             }
 
-            PersistAllAsync(events, handler);
+            PersistAllAsync(batch, handler);
             if (onCompleteAsync != null)
                 DeferAsync<object>(null, CompletionUnlessRejected(onCompleteAsync));
         }
@@ -731,14 +737,15 @@ namespace Akka.Persistence
         /// <param name="onComplete">The callback to invoke after all events have been persisted and handled.</param>
         public void PersistAllAsync<TEvent>(IEnumerable<TEvent> events, Func<TEvent, Task> handler, Action onComplete)
         {
-            if (events == null || !events.Any())
+            var batch = events as TEvent[] ?? events?.ToArray();
+            if (batch == null || batch.Length == 0)
             {
                 if (onComplete != null)
                     DeferAsync<object>(null, _ => onComplete());
                 return;
             }
 
-            PersistAllAsync(events, handler);
+            PersistAllAsync(batch, handler);
             if (onComplete != null)
                 DeferAsync<object>(null, CompletionUnlessRejected(onComplete));
         }
@@ -755,14 +762,15 @@ namespace Akka.Persistence
         /// <param name="onCompleteAsync">The async callback to invoke after all events have been persisted and handled.</param>
         public void PersistAllAsync<TEvent>(IEnumerable<TEvent> events, Func<TEvent, Task> handler, Func<Task> onCompleteAsync)
         {
-            if (events == null || !events.Any())
+            var batch = events as TEvent[] ?? events?.ToArray();
+            if (batch == null || batch.Length == 0)
             {
                 if (onCompleteAsync != null)
                     DeferAsync<object>(null, async _ => await onCompleteAsync());
                 return;
             }
 
-            PersistAllAsync(events, handler);
+            PersistAllAsync(batch, handler);
             if (onCompleteAsync != null)
                 DeferAsync<object>(null, CompletionUnlessRejected(onCompleteAsync));
         }

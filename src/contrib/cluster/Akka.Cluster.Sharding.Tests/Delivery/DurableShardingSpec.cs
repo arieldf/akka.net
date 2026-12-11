@@ -15,6 +15,7 @@ using Akka.Delivery;
 using Akka.Event;
 using Akka.Persistence.Delivery;
 using Akka.TestKit;
+using Akka.TestKit.TestActors;
 using Xunit;
 using FluentAssertions;
 using static Akka.Tests.Delivery.TestConsumer;
@@ -50,6 +51,33 @@ public class DurableShardingSpec : AkkaSpec
         var cluster = Cluster.Get(Sys);
         await cluster.JoinAsync(cluster.SelfAddress);
         await AwaitAssertAsync(() => Assert.True(cluster.IsUp));
+    }
+
+    [Fact(DisplayName = "Should retain store order when a producer sends several messages with one demand grant")]
+    public async Task Should_RetainStoreOrder_When_SeveralMessagesShareOneDemandGrant()
+    {
+        ClusterSharding.Get(Sys); // install the sharding reference configuration
+        var durable = CreateTestProbe();
+        var producer = CreateTestProbe();
+        var stored = CreateTestProbe();
+        var controller = Sys.ActorOf(ShardingProducerController.Create<Job>(ProducerId, TestActor,
+            ForwardActor.Props(durable.Ref), ShardingProducerController.Settings.Create(Sys)));
+        controller.Tell(new ShardingProducerController.Start<Job>(producer.Ref));
+        var load = await durable.ExpectMsgAsync<DurableProducerQueue.LoadState>();
+        load.ReplyTo.Tell(DurableProducerQueue.State<Job>.Empty);
+        var next = await producer.ExpectMsgAsync<ShardingProducerController.RequestNext<Job>>();
+        next.AskNextTo(new ShardingProducerController.MessageWithConfirmation<Job>("one", new Job("a"), stored.Ref));
+        next.AskNextTo(new ShardingProducerController.MessageWithConfirmation<Job>("one", new Job("b"), stored.Ref));
+
+        var first = await durable.ExpectMsgAsync<DurableProducerQueue.StoreMessageSent<Job>>();
+        Assert.Equal(1L, first.MessageSent.SeqNr);
+        await durable.ExpectNoMsgAsync(TimeSpan.FromMilliseconds(200));
+        first.ReplyTo.Tell(new DurableProducerQueue.StoreMessageSentAck(1));
+        var second = await durable.ExpectMsgAsync<DurableProducerQueue.StoreMessageSent<Job>>();
+        Assert.Equal(2L, second.MessageSent.SeqNr);
+        second.ReplyTo.Tell(new DurableProducerQueue.StoreMessageSentAck(2));
+        await stored.ExpectMsgAsync<Done>();
+        await stored.ExpectMsgAsync<Done>();
     }
 
     [Fact]

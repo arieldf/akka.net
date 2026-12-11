@@ -7,6 +7,7 @@
 
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
@@ -38,6 +39,9 @@ internal sealed class ShardingProducerController<T> : ReceiveActor, IWithStash, 
     public Option<IActorRef> DurableQueueRef { get; private set; } = Option<IActorRef>.None;
     private readonly Option<Props> _durableQueueProps;
     private readonly ITimeProvider _timeProvider;
+    // The durable queue accepts consecutive sequence numbers; finish each store (including retries)
+    // before issuing the next so callbacks and cumulative confirmations have the same order.
+    private readonly Queue<DurableProducerQueue.MessageSent<T>> _pendingStores = new();
 
     public IActorRef MsgAdapter { get; private set; } = ActorRefs.Nobody;
 
@@ -203,9 +207,9 @@ internal sealed class ShardingProducerController<T> : ReceiveActor, IWithStash, 
             }
             else
             {
-                StoreMessageSent(
+                EnqueueStore(
                     new DurableProducerQueue.MessageSent<T>(CurrentState.CurrentSeqNr, (T)msg.Envelope.Message, false,
-                        msg.Envelope.EntityId, _timeProvider.Now.Ticks), attempt: 1);
+                        msg.Envelope.EntityId, _timeProvider.Now.Ticks));
 
                 CurrentState = CurrentState with { CurrentSeqNr = CurrentState.CurrentSeqNr + 1 };
             }
@@ -221,8 +225,8 @@ internal sealed class ShardingProducerController<T> : ReceiveActor, IWithStash, 
             }
             else
             {
-                StoreMessageSent(new DurableProducerQueue.MessageSent<T>(CurrentState.CurrentSeqNr, message, true,
-                    entityId, _timeProvider.Now.Ticks), attempt: 1);
+                EnqueueStore(new DurableProducerQueue.MessageSent<T>(CurrentState.CurrentSeqNr, message, true,
+                    entityId, _timeProvider.Now.Ticks));
                 var newReplyAfterStore = CurrentState.ReplyAfterStore.SetItem(CurrentState.CurrentSeqNr, replyTo);
                 CurrentState = CurrentState with
                 {
@@ -233,6 +237,8 @@ internal sealed class ShardingProducerController<T> : ReceiveActor, IWithStash, 
 
         Receive<StoreMessageSentCompleted<T>>(completed =>
         {
+            if (!IsCurrentStore(completed.MessageSent))
+                return;
             var (seqNr, msg, _, entityId, _) = completed.MessageSent;
             ReceiveStoreMessageSentCompleted(seqNr, msg, entityId);
         });
@@ -397,10 +403,15 @@ internal sealed class ShardingProducerController<T> : ReceiveActor, IWithStash, 
         var newReplyAfterStore = CurrentState.ReplyAfterStore.Remove(seqNr);
 
         OnMsg(entityId, msg, Option<IActorRef>.None, seqNr, newReplyAfterStore);
+        _pendingStores.Dequeue();
+        if (_pendingStores.Count > 0)
+            StoreMessageSent(_pendingStores.Peek(), attempt: 1);
     }
 
     private void ReceiveStoreMessageSentFailed(StoreMessageSentFailed<T> f)
     {
+        if (!IsCurrentStore(f.MessageSent))
+            return;
         if (f.Attempt >= Settings.ProducerControllerSettings.DurableQueueRetryAttempts)
         {
             var errorMessage =
@@ -600,6 +611,17 @@ internal sealed class ShardingProducerController<T> : ReceiveActor, IWithStash, 
         var newOutState = new OutState<T>(outState.EntityId, producer, Option<IActorRef>.None,
             outState.Buffered, 1L, ImmutableList<Unconfirmed<T>>.Empty, _timeProvider.Now.Ticks);
         CurrentState = CurrentState with { OutStates = CurrentState.OutStates.SetItem(outKey, newOutState) };
+    }
+
+    // A completion already sent to Self can outlive the actor instance that issued the ask.
+    private bool IsCurrentStore(DurableProducerQueue.MessageSent<T> messageSent)
+        => _pendingStores.Count > 0 && ReferenceEquals(_pendingStores.Peek(), messageSent);
+
+    private void EnqueueStore(DurableProducerQueue.MessageSent<T> messageSent)
+    {
+        _pendingStores.Enqueue(messageSent);
+        if (_pendingStores.Count == 1)
+            StoreMessageSent(messageSent, attempt: 1);
     }
 
     private void StoreMessageSent(DurableProducerQueue.MessageSent<T> messageSent, int attempt)

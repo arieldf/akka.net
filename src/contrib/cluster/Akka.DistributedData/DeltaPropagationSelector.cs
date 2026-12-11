@@ -5,6 +5,7 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+#nullable enable warnings
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -43,6 +44,11 @@ namespace Akka.DistributedData
 
             return currentEnvelope?.WithData(delta) ?? new DataEnvelope(delta);
         }
+
+        private IReplicatedData LimitDeltaSize(IReplicatedData delta) =>
+            delta is IReplicatedDeltaSize sized && sized.DeltaSize > MaxDeltaSize
+                ? DeltaPropagation.NoDeltaPlaceholder
+                : delta;
 
         public long CurrentVersion(string key) => _deltaCounter.GetValueOrDefault(key, 0L);
 
@@ -126,11 +132,12 @@ namespace Akka.DistributedData
                                         ? DeltaPropagation.NoDeltaPlaceholder 
                                         : d1.Merge(d2);
 
-                                    if (merged is IReplicatedDeltaSize s && s.DeltaSize > MaxDeltaSize)
-                                        return DeltaPropagation.NoDeltaPlaceholder; // discard too large deltas
-
-                                    return merged;
+                                    return LimitDeltaSize(merged);
                                 });
+
+                                // Aggregate skips its merger for one update, which may itself be a batch.
+                                if (deltaEntriesAfterJ.Count == 1)
+                                    deltaGroup = LimitDeltaSize(deltaGroup);
 
                                 cache[cacheKey] = deltaGroup;
                             }

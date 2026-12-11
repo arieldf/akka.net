@@ -5,6 +5,7 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+#nullable enable
 using System;
 using System.CodeDom;
 using System.Collections.Generic;
@@ -25,15 +26,16 @@ namespace Akka.DistributedData.Tests
         {
             private readonly UniqueAddress selfUniqueAddress;
 
-            public TestSelector(UniqueAddress selfUniqueAddress, ImmutableArray<Address> allNodes)
+            public TestSelector(UniqueAddress selfUniqueAddress, ImmutableArray<Address> allNodes, int maxDeltaSize = 10)
             {
                 this.selfUniqueAddress = selfUniqueAddress;
                 AllNodes = allNodes;
+                MaxDeltaSize = maxDeltaSize;
             }
 
             public override int GossipInternalDivisor { get; } = 5;
             protected override ImmutableArray<Address> AllNodes { get; }
-            protected override int MaxDeltaSize => 10;
+            protected override int MaxDeltaSize { get; }
 
             protected override DeltaPropagation CreateDeltaPropagation(ImmutableDictionary<string, (IReplicatedData, long, long)> deltas) =>
                 new(selfUniqueAddress, false, deltas
@@ -232,6 +234,39 @@ namespace Akka.DistributedData.Tests
             for (int i = 35; i < 40; i++) selector.NodeSliceSize(i).Should().Be(8);
             for (int i = 40; i < 45; i++) selector.NodeSliceSize(i).Should().Be(9);
             for (int i = 45; i < 200; i++) selector.NodeSliceSize(i).Should().Be(10);
+        }
+
+        [Theory(DisplayName = "A single dictionary update should respect the maximum delta size")]
+        [InlineData(50, false)]
+        [InlineData(51, true)]
+        public void Should_ApplyMaxDeltaSize_When_OneUpdateContainsManyOperations(int count, bool discard)
+        {
+            var selector = new TestSelector(selfUniqueAddress, [nodes[0], nodes[1]], maxDeltaSize: 50);
+            var dictionary = PNCounterDictionary<int>.Empty;
+            for (var i = 0; i < count; i++)
+            {
+                dictionary = dictionary.Increment(selfUniqueAddress, i);
+            }
+
+            var delta = dictionary.Delta;
+            Assert.Equal(count, Assert.IsAssignableFrom<IReplicatedDeltaSize>(delta).DeltaSize);
+            selector.Update("A", delta);
+
+            var propagations = selector.CollectPropagations();
+            Assert.Equal(2, propagations.Count);
+            foreach (var propagation in propagations.Values)
+            {
+                var group = propagation.Deltas["A"];
+                Assert.Same(discard ? DeltaPropagation.NoDeltaPlaceholder : delta, group.DataEnvelope.Data);
+                Assert.Equal(1L, group.FromSeqNr);
+                Assert.Equal(1L, group.ToSeqNr);
+            }
+
+            selector.Update("A", dictionary.ResetDelta().Increment(selfUniqueAddress, 0).Delta);
+            var next = selector.CollectPropagations()[nodes[0]].Deltas["A"];
+            Assert.NotSame(DeltaPropagation.NoDeltaPlaceholder, next.DataEnvelope.Data);
+            Assert.Equal(2L, next.FromSeqNr);
+            Assert.Equal(2L, next.ToSeqNr);
         }
 
         [Fact]

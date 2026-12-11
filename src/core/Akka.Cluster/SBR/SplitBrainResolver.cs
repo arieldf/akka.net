@@ -375,7 +375,7 @@ namespace Akka.Cluster.SBR
                                     Log.Info(
                                         "SBR has acquired lease for decision [{0}]",
                                         decision);
-                                    ActOnDecision(decision);
+                                    ActOnLeaseDecision(decision);
                                 }
                                 else
                                 {
@@ -415,6 +415,18 @@ namespace Akka.Cluster.SBR
             }
         }
 
+        private void ActOnLeaseDecision(IAcquireLeaseDecision decision)
+        {
+            var downedNodes = ActOnDecision(decision);
+            if (_releaseLeaseCondition is ReleaseLeaseCondition.WhenMembersRemoved waiting)
+                downedNodes = downedNodes.Union(waiting.Nodes);
+
+            if (!downedNodes.IsEmpty)
+                _releaseLeaseCondition = new ReleaseLeaseCondition.WhenMembersRemoved(downedNodes);
+            else if (_releaseLeaseCondition is ReleaseLeaseCondition.NoLease)
+                _releaseLeaseCondition = new ReleaseLeaseCondition.WhenTimeElapsed(Deadline.Now + ReleaseLeaseAfter);
+        }
+
         private void OnAcquireLease()
         {
             Log.Debug("SBR trying to acquire lease");
@@ -443,22 +455,7 @@ namespace Akka.Cluster.SBR
                         if (lr.HoldingLease)
                         {
                             Log.Info("SBR acquired lease for decision [{0}]", decision);
-                            var downedNodes = ActOnDecision(decision);
-                            switch (_releaseLeaseCondition)
-                            {
-                                case ReleaseLeaseCondition.WhenMembersRemoved rlc:
-                                    _releaseLeaseCondition =
-                                        new ReleaseLeaseCondition.WhenMembersRemoved(rlc.Nodes.Union(downedNodes));
-                                    break;
-                                default:
-                                    if (downedNodes.IsEmpty)
-                                        _releaseLeaseCondition =
-                                            new ReleaseLeaseCondition.WhenTimeElapsed(Deadline.Now + ReleaseLeaseAfter);
-                                    else
-                                        _releaseLeaseCondition =
-                                            new ReleaseLeaseCondition.WhenMembersRemoved(downedNodes);
-                                    break;
-                            }
+                            ActOnLeaseDecision(decision);
                         }
                         else
                         {

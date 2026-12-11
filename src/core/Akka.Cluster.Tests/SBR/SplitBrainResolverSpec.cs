@@ -1468,11 +1468,12 @@ namespace Akka.Cluster.Tests.SBR
                 string role,
                 TestLease testLease,
                 TimeSpan? downAllWhenUnstable = null,
-                TimeSpan? tickInterval = null)
+                TimeSpan? tickInterval = null,
+                TimeSpan? releaseAfter = null)
                 : base(
                       owner,
                       stableAfter,
-                      new LeaseMajority(role, testLease, acquireLeaseDelayForMinority: TimeSpan.FromMilliseconds(20), releaseAfter: TimeSpan.FromSeconds(10)),
+                      new LeaseMajority(role, testLease, acquireLeaseDelayForMinority: TimeSpan.FromMilliseconds(20), releaseAfter: releaseAfter ?? TimeSpan.FromSeconds(10)),
                       selfUniqueAddress,
                       downAllWhenUnstable,
                       tickInterval)
@@ -2266,6 +2267,40 @@ namespace Akka.Cluster.Tests.SBR
             setup.Tick();
             setup.ExpectDownCalled(MemberB);
             setup.Stop();
+        }
+
+        [Fact(DisplayName = "Should hold the lease until every downed member has been removed")]
+        public async Task Should_HoldLease_When_SecondPartitionUsesHeldLease()
+        {
+            var lease = new TestLease(testLeaseSettings, ExtSystem);
+            var setup = new SetupLeaseMajority(this, TimeSpan.Zero, MemberA.UniqueAddress, null, lease,
+                tickInterval: TimeSpan.FromHours(1), releaseAfter: TimeSpan.Zero);
+            try
+            {
+                setup.MemberUp(MemberA, MemberB, MemberC, MemberD, MemberE);
+                setup.Leader(MemberA);
+                lease.SetNextAcquireResult(Task.FromResult(true));
+                setup.Unreachable(MemberB);
+                setup.Tick();
+                await lease.Probe.ExpectMsgAsync<TestLease.AcquireReq>(TimeSpan.FromSeconds(3));
+                (await ExpectMsgAsync<DownCalled>(TimeSpan.FromSeconds(3))).Address.Should().Be(MemberB.Address);
+
+                lease.SetNextCheckLeaseResult(true);
+                setup.Unreachable(MemberC);
+                setup.Tick();
+                (await ExpectMsgAsync<DownCalled>(TimeSpan.FromSeconds(3))).Address.Should().Be(MemberC.Address);
+
+                setup.Remove(MemberB);
+                setup.Tick();
+                await lease.Probe.ExpectNoMsgAsync(TimeSpan.FromMilliseconds(200));
+                setup.Remove(MemberC);
+                setup.Tick();
+                await lease.Probe.ExpectMsgAsync<TestLease.ReleaseReq>(TimeSpan.FromSeconds(3));
+            }
+            finally
+            {
+                Sys.Stop(setup.A);
+            }
         }
 
         [Fact]

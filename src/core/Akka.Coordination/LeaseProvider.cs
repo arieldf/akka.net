@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using Akka.Actor;
 using Akka.Configuration;
 using Akka.Event;
@@ -83,7 +84,7 @@ namespace Akka.Coordination
         }
 
         private readonly ExtendedActorSystem _system;
-        private readonly ConcurrentDictionary<LeaseKey, Lease> _leases = new();
+        private readonly ConcurrentDictionary<LeaseKey, Lazy<Lease>> _leases = new();
 
         private ILoggingAdapter? _log;
 
@@ -122,55 +123,67 @@ namespace Akka.Coordination
         {
             var leaseKey = new LeaseKey(leaseName, configPath, ownerName);
 
-            return _leases.GetOrAdd(leaseKey, _ =>
+            var entry = _leases.GetOrAdd(leaseKey, key => new Lazy<Lease>(() => CreateLease(key)));
+            try
             {
-                var leaseConfig = _system.Settings.Config
-                    .GetConfig(configPath)
-                    .WithFallback(_system.Settings.Config.GetConfig("akka.coordination.lease"));
+                return entry.Value;
+            }
+            catch
+            {
+                // Only remove this failed attempt. Another caller may already be retrying the key.
+                ((ICollection<KeyValuePair<LeaseKey, Lazy<Lease>>>)_leases).Remove(new(leaseKey, entry));
+                throw;
+            }
+        }
 
-                var settings = LeaseSettings.Create(leaseConfig, leaseName, ownerName);
+        private Lease CreateLease(LeaseKey key)
+        {
+            var leaseConfig = _system.Settings.Config
+                .GetConfig(key.ConfigPath)
+                .WithFallback(_system.Settings.Config.GetConfig("akka.coordination.lease"));
 
-                var leaseClassName = settings.LeaseConfig.GetString("lease-class", null);
-                if (string.IsNullOrEmpty(leaseClassName))
-                    throw new ArgumentException("lease-class must not be empty");
-                var leaseType = Type.GetType(leaseClassName!, true)!;
+            var settings = LeaseSettings.Create(leaseConfig, key.LeaseName, key.ClientName);
 
+            var leaseClassName = settings.LeaseConfig.GetString("lease-class", null);
+            if (string.IsNullOrEmpty(leaseClassName))
+                throw new ArgumentException("lease-class must not be empty");
+            var leaseType = Type.GetType(leaseClassName!, true)!;
+
+            try
+            {
                 try
                 {
-                    try
-                    {
-                        return (Lease)Activator.CreateInstance(leaseType, settings, _system)!;
-                    }
-                    catch(MissingMethodException)
-                    {
-                        return (Lease)Activator.CreateInstance(leaseType, settings)!;
-                    }
+                    return (Lease)Activator.CreateInstance(leaseType, settings, _system)!;
                 }
-                catch (MissingMethodException ex)
+                catch(MissingMethodException)
                 {
-                    Log.Error(
-                      ex,
-                      "Invalid lease configuration for leaseName [{0}], configPath [{1}] lease-class [{2}]. " +
-                      "The class must implement Akka.Coordination.Lease and have constructor with LeaseSettings parameter and " +
-                      "optionally ActorSystem parameter.",
-                      settings.LeaseName,
-                      configPath,
-                      leaseType);
-
-                    throw;
+                    return (Lease)Activator.CreateInstance(leaseType, settings)!;
                 }
-                catch(Exception ex)
-                {
-                    Log.Error(
-                        ex,
-                        "Failed to instantiate lease class [{2}] for leaseName [{0}], configPath [{1}].",
-                        settings.LeaseName,
-                        configPath,
-                        leaseType);
+            }
+            catch (MissingMethodException ex)
+            {
+                Log.Error(
+                  ex,
+                  "Invalid lease configuration for leaseName [{0}], configPath [{1}] lease-class [{2}]. " +
+                  "The class must implement Akka.Coordination.Lease and have constructor with LeaseSettings parameter and " +
+                  "optionally ActorSystem parameter.",
+                  settings.LeaseName,
+                  key.ConfigPath,
+                  leaseType);
 
-                    throw;
-                }
-            });
+                throw;
+            }
+            catch(Exception ex)
+            {
+                Log.Error(
+                    ex,
+                    "Failed to instantiate lease class [{2}] for leaseName [{0}], configPath [{1}].",
+                    settings.LeaseName,
+                    key.ConfigPath,
+                    leaseType);
+
+                throw;
+            }
         }
     }
 }

@@ -418,15 +418,14 @@ namespace Akka.Cluster.SBR
         private void OnAcquireLease()
         {
             Log.Debug("SBR trying to acquire lease");
-            //implicit val ec: ExecutionContext = internalDispatcher
-
-            Strategy.Lease?.Acquire().ContinueWith(r =>
+            var log = Log;
+            Strategy.Lease?.Acquire().PipeTo(Self,
+                success: acquired => new AcquireLeaseResult(acquired),
+                failure: cause =>
                 {
-                    if (r.IsFaulted)
-                        Log.Error(r.Exception, "SBR acquire of lease failed");
-                    return new AcquireLeaseResult(!r.IsFaulted ? r.Result : false);
-                })
-                .PipeTo(Self);
+                    log.Error(cause, "SBR acquire of lease failed");
+                    return new AcquireLeaseResult(false);
+                });
         }
 
         public Receive WaitingForLease(IAcquireLeaseDecision decision)
@@ -703,8 +702,9 @@ namespace Akka.Cluster.SBR
                 if (!(_releaseLeaseCondition is ReleaseLeaseCondition.NoLease))
                 {
                     Log.Debug("SBR releasing lease");
-                    Strategy.Lease.Release().ContinueWith(r => new ReleaseLeaseResult(!r.IsFaulted ? r.Result : false))
-                        .PipeTo(Self);
+                    Strategy.Lease.Release().PipeTo(Self,
+                        success: released => new ReleaseLeaseResult(released),
+                        failure: _ => new ReleaseLeaseResult(false));
                 }
         }
 

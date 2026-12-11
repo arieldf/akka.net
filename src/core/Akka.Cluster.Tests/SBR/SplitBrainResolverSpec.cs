@@ -2281,6 +2281,29 @@ namespace Akka.Cluster.Tests.SBR
             setup.Stop();
         }
 
+        [Fact(DisplayName = "Should down its own side when lease acquisition is canceled")]
+        public async Task Should_DownOwnSide_When_LeaseAcquisitionIsCanceled()
+        {
+            var lease = new TestLease(testLeaseSettings, ExtSystem);
+            var setup = new SetupLeaseMajority(this, TimeSpan.Zero, MemberA.UniqueAddress, null, lease);
+            try
+            {
+                setup.MemberUp(MemberA, MemberB, MemberC);
+                setup.Leader(MemberA);
+                setup.Unreachable(MemberB);
+                lease.SetNextAcquireResult(Task.FromCanceled<bool>(new CancellationToken(canceled: true)));
+                setup.Tick();
+
+                var first = await ExpectMsgAsync<DownCalled>(TimeSpan.FromSeconds(3));
+                var second = await ExpectMsgAsync<DownCalled>(TimeSpan.FromSeconds(3));
+                new[] { first.Address, second.Address }.Should().BeEquivalentTo(MemberA.Address, MemberC.Address);
+            }
+            finally
+            {
+                Sys.Stop(setup.A);
+            }
+        }
+
         [Fact]
         public void Split_Brain_Resolver_must_down_indirectly_connected_when_lease_can_be_acquired_A_B__C___C()
         {

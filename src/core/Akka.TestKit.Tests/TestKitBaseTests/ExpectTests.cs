@@ -64,6 +64,18 @@ namespace Akka.TestKit.Tests.TestKitBaseTests
         }
         
         // Tests for "ExpectMsgAllOfMatchingPredicates" methods
+        [Fact(DisplayName = "Timed matching predicates should evaluate messages and preserve receive order")]
+        public async Task Should_ReturnMatchingMessages_When_ExplicitTimeoutIsUsed()
+        {
+            TestActor.Tell("first");
+            TestActor.Tell(2);
+            await ExpectMsgAllOfMatchingPredicatesAsync(TimeSpan.FromSeconds(1), new[]
+            {
+                PredicateInfo.Create<int>(value => value % 2 == 0),
+                PredicateInfo.Create<string>(value => value.StartsWith("f"))
+            }).ShouldOnlyContainInOrderAsync("first", 2);
+        }
+
         [Fact]
         public void ExpectMsgAllOfMatchingPredicatesAsync_should_receive_correct_messages()
         {

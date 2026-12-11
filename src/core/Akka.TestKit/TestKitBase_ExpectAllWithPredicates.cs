@@ -64,7 +64,7 @@ public abstract partial class TestKitBase
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         max.EnsureIsPositiveFinite("max");
-        var enumerable = InternalExpectMsgAllOfAsync(Dilated(max), predicates, cancellationToken: cancellationToken);
+        var enumerable = InternalExpectMsgAllOfMatchingPredicatesAsync(Dilated(max), predicates, cancellationToken: cancellationToken);
         await foreach (var item in enumerable)
         {
             yield return item;

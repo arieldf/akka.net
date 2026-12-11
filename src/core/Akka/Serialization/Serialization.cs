@@ -190,6 +190,8 @@ namespace Akka.Serialization
         private readonly SerializerV2 _nullSerializer;
 
         private readonly ConcurrentDictionary<Type, SerializerV2> _serializerMap = new();
+        private readonly List<Type> _bindingOrder = new();
+        private readonly ConcurrentDictionary<Type, Option<SerializerV2>> _inheritedBindings = new();
         // NOTE: populated ONLY during construction (every AddSerializer call site is in the ctor);
         // read-only thereafter, so plain Dictionary is safe for the concurrent reads on the
         // Deserialize/GetSerializerById hot path. Registration after startup is not supported.
@@ -904,16 +906,23 @@ namespace Akka.Serialization
         /// </summary>
         private void AddSerializationMap(Type type, SerializerV2 serializer, bool isDefault)
         {
-            if(_logSerializerOverrideOnStart && _defaultBoundTypes?.Contains(type) != true &&
-               _serializerMap.ContainsKey(type) && _serializerMap[type].GetType() != serializer.GetType())
-                LogWarning(
-                    $"Serializer for type [{type}] are being overriden  " +
-                    $"from [{_serializerMap[type].GetType()}] to [{serializer.GetType()}]. " +
-                    "Did you mean to do this?");
+            lock (_bindingOrder)
+            {
+                if (_serializerMap.TryGetValue(type, out var existing))
+                {
+                    if (_logSerializerOverrideOnStart && _defaultBoundTypes?.Contains(type) != true &&
+                        existing.GetType() != serializer.GetType())
+                        LogWarning($"Serializer for type [{type}] are being overriden  " +
+                                   $"from [{existing.GetType()}] to [{serializer.GetType()}]. Did you mean to do this?");
+                }
+                else
+                    _bindingOrder.Add(type);
 
-            _serializerMap[type] = serializer;
-
-            SetDefault(_defaultBoundTypes, type, isDefault);
+                _serializerMap[type] = serializer;
+                if (!_inheritedBindings.IsEmpty)
+                    _inheritedBindings.Clear();
+                SetDefault(_defaultBoundTypes, type, isDefault);
+            }
         }
 
         /// <summary>
@@ -928,23 +937,16 @@ namespace Akka.Serialization
             if (type == typeof(object))
                 throw new InvalidOperationException("Could not remove the default object type serializer.");
             
-            if(!_serializerMap.ContainsKey(type))
-                return;
-            
-            if (!_serializerMap.TryRemove(type, out _))
+            lock (_bindingOrder)
             {
-                LogWarning($"Failed to remove serializer for type [{type}]");
-            }
-            
-            foreach (var serializerType in _serializerMap.Keys)
-            {
-                if (serializerType.IsAssignableFrom(type) && serializerType != _objectType)
+                if (!_serializerMap.ContainsKey(type))
+                    return;
+                foreach (var candidate in _bindingOrder.Where(type.IsAssignableFrom).ToList())
                 {
-                    if (!_serializerMap.TryRemove(serializerType, out _))
-                    {
-                        LogWarning($"Failed to remove serializer for type [{serializerType}] which derives from type [{type}]");
-                    }
+                    _serializerMap.TryRemove(candidate, out _);
+                    _bindingOrder.Remove(candidate);
                 }
+                _inheritedBindings.Clear();
             }
         }
 
@@ -1194,20 +1196,25 @@ namespace Akka.Serialization
             if (_serializerMap.TryGetValue(objectType, out var fullMatchSerializer))
                 return fullMatchSerializer;
 
-            SerializerV2 serializer = null;
-            Type type = objectType;
-
-            // TODO: see if we can do a better job with proper type sorting here - most specific to least specific (object serializer goes last)
-            foreach (var serializerType in _serializerMap)
+            if (!_inheritedBindings.TryGetValue(objectType, out var inherited))
             {
-                // force deferral of the base "object" serializer until all other higher-level types have been evaluated
-                if (serializerType.Key.IsAssignableFrom(type) && serializerType.Key != _objectType)
+                lock (_bindingOrder)
                 {
-                    serializer = serializerType.Value;
-                    break;
+                    if (_serializerMap.TryGetValue(objectType, out fullMatchSerializer))
+                        return fullMatchSerializer;
+                    if (!_inheritedBindings.TryGetValue(objectType, out inherited))
+                    {
+                        var matches = _bindingOrder.Where(type => type != _objectType && type.IsAssignableFrom(objectType)).ToList();
+                        // Among equally specific candidates, preserve the configured order.
+                        var first = matches.FirstOrDefault(candidate => !matches.Any(other =>
+                            candidate != other && candidate.IsAssignableFrom(other)));
+                        inherited = first == null ? Option<SerializerV2>.None : Option<SerializerV2>.Create(_serializerMap[first]);
+                        _inheritedBindings[objectType] = inherited;
+                    }
                 }
             }
 
+            var serializer = inherited.HasValue ? inherited.Value : null;
             if (serializer == null)
                 serializer = GetSerializerByName(defaultSerializerName);
 
@@ -1234,7 +1241,6 @@ namespace Akka.Serialization
                 throw new SerializationException(message);
             }
 
-            AddSerializationMap(type, serializer);
             return serializer;
         }
         

@@ -738,6 +738,36 @@ namespace Akka.Tests.Serialization
         {
         }
 
+        private interface IBaseBinding { }
+        private interface IDerivedBinding : IBaseBinding { }
+        private interface IIndependentBinding { }
+        private sealed class BindingMessage : IDerivedBinding, IIndependentBinding { }
+
+        [Fact(DisplayName = "A serializer fallback is selected independently for each lookup")]
+        public void Should_HonorPerCallFallback_When_TypeHasNoBinding()
+        {
+            var serialization = Sys.Serialization;
+            Assert.IsType<DummySerializer>(serialization.FindSerializerForType(typeof(BindingMessage), "dummy"));
+            Assert.IsType<DummyConfigurableSerializer>(serialization.FindSerializerForType(typeof(BindingMessage), "dummy2"));
+        }
+
+        [Fact(DisplayName = "Derived bindings take precedence and lookup caches follow binding changes")]
+        public void Should_SelectMostSpecificThenFirstRegistered_When_MultipleBindingsApply()
+        {
+            var serialization = Sys.Serialization;
+            var first = serialization.FindSerializerForType(typeof(BindingMessage), "dummy");
+            var second = serialization.FindSerializerForType(typeof(BindingMessage), "dummy2");
+            serialization.AddSerializationMap(typeof(IBaseBinding), first);
+            Assert.Same(first, serialization.FindSerializerForType(typeof(BindingMessage)));
+            serialization.AddSerializationMap(typeof(IIndependentBinding), second);
+            serialization.AddSerializationMap(typeof(IDerivedBinding), first);
+            Assert.Same(second, serialization.FindSerializerForType(typeof(BindingMessage)));
+            serialization.RemoveSerializationMap(typeof(IIndependentBinding));
+            Assert.Same(first, serialization.FindSerializerForType(typeof(BindingMessage)));
+            serialization.RemoveSerializationMap(typeof(IDerivedBinding));
+            Assert.Same(first, serialization.FindSerializerForType(typeof(IBaseBinding)));
+        }
+
         private static string GetConfig() => @"
             akka.actor {
                 serializers {

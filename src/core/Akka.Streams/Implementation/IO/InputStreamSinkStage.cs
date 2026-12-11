@@ -157,11 +157,13 @@ namespace Akka.Streams.Implementation.IO
         {
             private readonly InputStreamSinkStage _stage;
             private readonly Action<IAdapterToStageMessage> _callback;
+            private readonly BlockingCollection<IStreamToAdapterMessage> _dataQueue;
             private bool _completionSignalled;
 
-            public Logic(InputStreamSinkStage stage) : base(stage.Shape)
+            public Logic(InputStreamSinkStage stage, BlockingCollection<IStreamToAdapterMessage> dataQueue) : base(stage.Shape)
             {
                 _stage = stage;
+                _dataQueue = dataQueue;
                 _callback = GetAsyncCallback((IAdapterToStageMessage message) =>
                 {
                     if (message is ReadElementAcknowledgement)
@@ -176,45 +178,47 @@ namespace Akka.Streams.Implementation.IO
             public override void OnPush()
             {
                 //1 is buffer for Finished or Failed callback
-                if (_stage._dataQueue.Count + 1 == _stage._dataQueue.BoundedCapacity)
+                if (_dataQueue.Count + 1 == _dataQueue.BoundedCapacity)
                     throw new BufferOverflowException("Queue is full");
 
-                _stage._dataQueue.Add(new Data(Grab(_stage._in)));
-                if (_stage._dataQueue.BoundedCapacity - _stage._dataQueue.Count > 1)
+                var bytes = Grab(_stage._in);
+                if (!bytes.IsEmpty)
+                    _dataQueue.Add(new Data(bytes));
+                if (_dataQueue.BoundedCapacity - _dataQueue.Count > 1)
                     SendPullIfAllowed();
             }
 
             public override void OnUpstreamFinish()
             {
-                _stage._dataQueue.Add(Finished.Instance);
+                _dataQueue.Add(Finished.Instance);
                 _completionSignalled = true;
                 CompleteStage();
             }
 
             public override void OnUpstreamFailure(Exception ex)
             {
-                _stage._dataQueue.Add(new Failed(ex));
+                _dataQueue.Add(new Failed(ex));
                 _completionSignalled = true;
                 FailStage(ex);
             }
 
             public override void PreStart()
             {
-                _stage._dataQueue.Add(Initialized.Instance);
+                _dataQueue.Add(Initialized.Instance);
                 Pull(_stage._in);
             }
 
             public override void PostStop()
             {
                 if (!_completionSignalled)
-                    _stage._dataQueue.Add(new Failed(new AbruptStageTerminationException(this)));
+                    _dataQueue.Add(new Failed(new AbruptStageTerminationException(this)));
             }
 
             public void WakeUp(IAdapterToStageMessage msg) => _callback(msg);
 
             private void SendPullIfAllowed()
             {
-                if (_stage._dataQueue.BoundedCapacity - _stage._dataQueue.Count > 1 && !HasBeenPulled(_stage._in))
+                if (_dataQueue.BoundedCapacity - _dataQueue.Count > 1 && !HasBeenPulled(_stage._in))
                     Pull(_stage._in);
             }
         }
@@ -223,12 +227,11 @@ namespace Akka.Streams.Implementation.IO
 
         private readonly Inlet<ReadOnlySequence<byte>> _in = new("InputStreamSink.in");
         private readonly TimeSpan _readTimeout;
-        private BlockingCollection<IStreamToAdapterMessage> _dataQueue;
 
         /// <summary>
         /// Creates a sink stage that materializes a read-only stream backed by its upstream.
         /// </summary>
-        /// <param name="readTimeout">The maximum time to wait for stage initialization and the first queued message read by the adapter. Reads needing additional chunks after a partial chunk may block without this timeout.</param>
+        /// <param name="readTimeout">The maximum time to wait for stage initialization and the first queued message read by the adapter.</param>
         public InputStreamSinkStage(TimeSpan readTimeout)
         {
             _readTimeout = readTimeout;
@@ -258,11 +261,11 @@ namespace Akka.Streams.Implementation.IO
             if (maxBuffer <= 0)
                 throw new ArgumentException("Buffer size must be greater than 0");
 
-            _dataQueue = new BlockingCollection<IStreamToAdapterMessage>(maxBuffer + 2);
+            var dataQueue = new BlockingCollection<IStreamToAdapterMessage>(maxBuffer + 2);
 
-            var logic = new Logic(this);
+            var logic = new Logic(this, dataQueue);
             return new LogicAndMaterializedValue<Stream>(logic,
-                new InputStreamAdapter(_dataQueue, logic, _readTimeout));
+                new InputStreamAdapter(dataQueue, logic, _readTimeout));
         }
     }
 
@@ -332,6 +335,7 @@ namespace Akka.Streams.Implementation.IO
         private readonly TimeSpan _readTimeout;
         private bool _isActive = true;
         private bool _isStageAlive = true;
+        private Exception _pendingFailure;
         private bool _isInitialized;
         private ReadOnlySequence<byte>? _detachedChunk;
 
@@ -340,7 +344,7 @@ namespace Akka.Streams.Implementation.IO
         /// </summary>
         /// <param name="sharedBuffer">The queue containing initialization, data, and termination messages.</param>
         /// <param name="sendToStage">The callback used to acknowledge consumed data and request closure.</param>
-        /// <param name="readTimeout">The maximum time to wait for stage initialization and the first queued message read by the adapter. Reads needing additional chunks after a partial chunk may block without this timeout.</param>
+        /// <param name="readTimeout">The maximum time to wait for stage initialization and the first queued message read by the adapter.</param>
         public InputStreamAdapter(BlockingCollection<IStreamToAdapterMessage> sharedBuffer,
             IStageWithCallback sendToStage, TimeSpan readTimeout)
         {
@@ -388,7 +392,7 @@ namespace Akka.Streams.Implementation.IO
         /// <param name="count">The maximum number of bytes to read.</param>
         /// <exception cref="ArgumentException">Thrown when the buffer is empty, the offset is negative, the count is not positive, or the requested range extends past the buffer.</exception>
         /// <exception cref="IllegalStateException">Thrown when the adapter receives messages before initialization.</exception>
-        /// <exception cref="IOException">Thrown when the timed wait for initialization or the first queued message exceeds the configured timeout. Fetching additional chunks within the same read may block without this timeout.</exception>
+        /// <exception cref="IOException">Thrown when the timed wait for initialization or the first queued message exceeds the configured timeout.</exception>
         /// <returns>The number of bytes read, or zero when the upstream has completed.</returns>
         public override int Read(byte[] buffer, int offset, int count)
         {
@@ -400,33 +404,55 @@ namespace Akka.Streams.Implementation.IO
 
             return ExecuteIfNotClosed(() =>
             {
-                if (!_isStageAlive)
-                    return 0;
-
-                if (_detachedChunk.HasValue)
-                    return ReadBytes(buffer, offset, count);
-
-                var success = _sharedBuffer.TryTake(out var msg, _readTimeout);
-                if (!success)
-                    throw new IOException("Timeout on waiting for new data");
-
-                if (msg is Data data)
+                var copied = 0;
+                while (copied < count && _isStageAlive)
                 {
-                    _detachedChunk = data.Bytes;
-                    return ReadBytes(buffer, offset, count);
-                }
-                if (msg is Finished)
-                {
-                    _isStageAlive = false;
-                    return 0;
-                }
-                if (msg is Failed failed)
-                {
-                    _isStageAlive = false;
-                    throw failed.Cause;
+                    if (_detachedChunk is { } chunk)
+                    {
+                        var size = (int)Math.Min(count - copied, chunk.Length);
+                        chunk.Slice(0, size).CopyTo(buffer.AsSpan(offset + copied, size));
+                        copied += size;
+                        if (size < chunk.Length)
+                        {
+                            _detachedChunk = chunk.Slice(size);
+                            break;
+                        }
+                        _detachedChunk = null;
+                        _sendToStage.WakeUp(ReadElementAcknowledgement.Instance);
+                        continue;
+                    }
+
+                    if (!_sharedBuffer.TryTake(out var message, copied == 0 ? _readTimeout : TimeSpan.Zero))
+                    {
+                        if (copied == 0)
+                            throw new IOException("Timeout on waiting for new data");
+                        break;
+                    }
+
+                    switch (message)
+                    {
+                        case Data data:
+                            _detachedChunk = data.Bytes;
+                            break;
+                        case Failed failed:
+                            _pendingFailure = failed.Cause;
+                            _isStageAlive = false;
+                            break;
+                        case Finished:
+                            _isStageAlive = false;
+                            break;
+                        default:
+                            throw new IllegalStateException("message 'Initialized' must come first");
+                    }
                 }
 
-                throw new IllegalStateException("message 'Initialized' must come first");
+                if (copied == 0 && _pendingFailure != null)
+                {
+                    var cause = _pendingFailure;
+                    _pendingFailure = null;
+                    throw cause;
+                }
+                return copied;
             });
         }
 
@@ -454,61 +480,6 @@ namespace Akka.Streams.Implementation.IO
             }
             else
                 throw new IOException($"Timeout after {_readTimeout} waiting  Initialized message from stage");
-        }
-
-        private int ReadBytes(byte[] buffer, int offset, int count)
-        {
-            if (!_detachedChunk.HasValue || _detachedChunk.Value.IsEmpty)
-                throw new InvalidOperationException("Chunk must be pulled from shared buffer");
-
-            var availableInChunk = _detachedChunk.Value.Length;
-            var readBytes = GetData(buffer, offset, count, 0);
-
-            if (readBytes >= availableInChunk)
-                _sendToStage.WakeUp(ReadElementAcknowledgement.Instance);
-
-            return readBytes;
-        }
-
-        private int GetData(byte[] buffer, int offset, int count, int gotBytes)
-        {
-            var chunk = GrabDataChunk();
-            if (!chunk.HasValue)
-                return gotBytes;
-
-            var chunkValue = chunk.Value;
-            var size = chunkValue.Length;
-            if (size <= count)
-            {
-                var sizeInt = (int)size;
-                chunkValue.CopyTo(buffer.AsSpan(offset, sizeInt));
-                _detachedChunk = null;
-                if (sizeInt == count)
-                    return gotBytes + sizeInt;
-
-                return GetData(buffer, offset + sizeInt, count - sizeInt, gotBytes + sizeInt);
-            }
-
-            chunkValue.Slice(0, count).CopyTo(buffer.AsSpan(offset, count));
-            _detachedChunk = chunkValue.Slice(count);
-            return gotBytes + count;
-        }
-
-        private ReadOnlySequence<byte>? GrabDataChunk()
-        {
-            if (_detachedChunk.HasValue)
-                return _detachedChunk;
-
-            var chunk = _sharedBuffer.Take();
-            if (chunk is Data data)
-            {
-                _detachedChunk = data.Bytes;
-                return _detachedChunk;
-            }
-            if (chunk is Finished)
-                _isStageAlive = false;
-
-            return null;
         }
 
         /// <summary>

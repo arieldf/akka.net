@@ -35,6 +35,43 @@ namespace Akka.Streams.Tests.IO
             _materializer = Sys.Materializer(settings);
         }
 
+        [Fact(DisplayName = nameof(Should_IsolateReaders_When_ReusingSink))]
+        public async Task Should_IsolateReaders_When_ReusingSink()
+        {
+            var graph = this.SourceProbe<ReadOnlySequence<byte>>()
+                .ToMaterialized(StreamConverters.AsInputStream(), Keep.Both);
+            var (first, firstReader) = graph.Run(_materializer);
+            var (second, secondReader) = graph.Run(_materializer);
+            using (firstReader)
+            using (secondReader)
+            {
+                await first.SendNextAsync(new ReadOnlySequence<byte>(new byte[] { 1 }));
+                await second.SendNextAsync(new ReadOnlySequence<byte>(new byte[] { 2 }));
+                first.SendComplete();
+                second.SendComplete();
+                Assert.Equal(1, firstReader.ReadByte());
+                Assert.Equal(2, secondReader.ReadByte());
+                Assert.Equal(-1, firstReader.ReadByte());
+                Assert.Equal(-1, secondReader.ReadByte());
+            }
+        }
+
+        [Fact(DisplayName = nameof(Should_ReturnAvailableBytes_ThenReportUpstreamFailure))]
+        public async Task Should_ReturnAvailableBytes_ThenReportUpstreamFailure()
+        {
+            var (probe, reader) = this.SourceProbe<ReadOnlySequence<byte>>()
+                .ToMaterialized(StreamConverters.AsInputStream(), Keep.Both).Run(_materializer);
+            using (reader)
+            {
+                await probe.SendNextAsync(_byteString);
+                var read = await Task.Run(() => ReadN(reader, 16)).WaitAsync(TimeSpan.FromSeconds(3));
+                Assert.Equal((int)_byteString.Length, read.Item1);
+                var error = new IOException("upstream failed");
+                probe.SendError(error);
+                Assert.Same(error, Assert.Throws<IOException>(() => reader.ReadByte()));
+            }
+        }
+
         [Fact]
         public async Task InputStreamSink_should_read_bytes_from_input_stream()
         {

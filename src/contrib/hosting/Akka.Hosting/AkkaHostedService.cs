@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Akka.Actor;
@@ -78,10 +77,16 @@ namespace Akka.Hosting
                 Console.WriteLine($"Unable to start AkkaHostedService - shutting down application.\nCause: {ex}");
                 
                 // Best effort to perform a clean stop
-                var capturedException = ExceptionDispatchInfo.Capture(ex);
-                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-                await StopAsync(cts.Token);
-                capturedException.Throw();
+                using var cleanupTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                try
+                {
+                    await StopAsync(cleanupTimeout.Token).ConfigureAwait(false);
+                }
+                catch (Exception cleanupError)
+                {
+                    Logger.LogWarning(cleanupError, "AkkaHostedService cleanup after startup failure did not complete successfully");
+                }
+                throw;
             }
         }
 
@@ -96,7 +101,7 @@ namespace Akka.Hosting
 
             // run full CoordinatedShutdown on the Sys
             await CoordinatedShutdown.Run(CoordinatedShutdown.ClrExitReason.Instance)
-                .ConfigureAwait(false);
+                .WaitAsync(cancellationToken).ConfigureAwait(false);
         }
     }
 }

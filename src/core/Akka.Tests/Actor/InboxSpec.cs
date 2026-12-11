@@ -5,6 +5,7 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+#nullable enable
 using System;
 using System.Linq;
 using System.Threading;
@@ -149,7 +150,8 @@ namespace Akka.Tests.Actor
 
             var updatedActorRef = new EmptyLocalActorRef(((ActorSystemImpl)Sys).Provider, new RootActorPath(new Address("akka2", "test2")), Sys.EventStream);
 
-            var updatedSelect = (Select)select.WithClient(updatedActorRef);
+            var updatedSelect = (Select)select.WithClient(updatedActorRef, 2);
+            updatedSelect.Order.ShouldBe(2L);
             updatedSelect.Deadline.ShouldBe(deadline);
             updatedSelect.Predicate.ShouldBe(predicate);
             updatedSelect.Client.ShouldBe(updatedActorRef);

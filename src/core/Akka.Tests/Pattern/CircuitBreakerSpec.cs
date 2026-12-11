@@ -307,6 +307,41 @@ namespace Akka.Tests.Pattern
 
     public class AnAsynchronousCircuitBreakerThatIsHalfOpen : CircuitBreakerSpecBase
     {
+        [Theory(DisplayName = "Should_ReopenHalfOpenBreaker_When_CancellationCallbackThrows")]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public async Task Should_ReopenHalfOpenBreaker_When_CancellationCallbackThrows(bool stateful, bool returnsValue)
+        {
+            var scheduler = new TestScheduler(null, null);
+            var reset = TimeSpan.FromSeconds(10);
+            var breaker = new CircuitBreaker(scheduler, 1, TimeSpan.FromSeconds(5), reset);
+            breaker.Fail();
+            scheduler.Advance(reset);
+            var cause = new InvalidOperationException("operation failed");
+
+            Task<int> Fail(CancellationToken token)
+            {
+                token.Register(() => throw new InvalidOperationException("cancellation callback failed"));
+                return Task.FromException<int>(cause);
+            }
+
+            Func<Task> call = (stateful, returnsValue) switch
+            {
+                (true, true) => () => breaker.WithCircuitBreaker<int, int>(0, (_, ct) => Fail(ct)),
+                (true, false) => () => breaker.WithCircuitBreaker<int>(0, (_, ct) => (Task)Fail(ct)),
+                (false, true) => () => breaker.WithCircuitBreaker<int>(Fail),
+                _ => () => breaker.WithCircuitBreaker(ct => (Task)Fail(ct))
+            };
+            await Assert.ThrowsAsync<AggregateException>(call);
+            Assert.True(breaker.IsOpen);
+            Assert.Same(cause, breaker.LastCaughtException);
+            scheduler.Advance(reset);
+            Assert.Equal(42, await breaker.WithCircuitBreaker(_ => Task.FromResult(42)));
+            Assert.True(breaker.IsClosed);
+        }
+
         [Fact(DisplayName = "An asynchronous circuit breaker that is half open must pass through next call and close on success")]
         public async Task Must_pass_through_next_call_and_close_on_success()
         {

@@ -7,7 +7,6 @@
 
 using System;
 using System.Collections.Concurrent;
-using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -31,6 +30,18 @@ namespace Akka.Util.Internal
         {
             _listeners = new ConcurrentQueue<Action>();
             _callTimeout = callTimeout;
+        }
+
+        private void CancelFailedCall(CancellationTokenSource cancellation, Exception cause)
+        {
+            try
+            {
+                cancellation.Cancel();
+            }
+            finally
+            {
+                CallFails(cause);
+            }
         }
 
         /// <summary>
@@ -98,10 +109,8 @@ namespace Akka.Util.Internal
             }
             catch (Exception ex)
             {
-                cts.Cancel(); // Signal the protected delegate that operation has been canceled
-                var capturedException = ExceptionDispatchInfo.Capture(ex);
-                CallFails(capturedException.SourceException);
-                capturedException.Throw();
+                CancelFailedCall(cts, ex);
+                throw;
             }
             finally
             {
@@ -126,10 +135,8 @@ namespace Akka.Util.Internal
             }
             catch (Exception ex)
             {
-                cts.Cancel(); // Signal the protected delegate that operation has been canceled
-                var capturedException = ExceptionDispatchInfo.Capture(ex);
-                CallFails(capturedException.SourceException);
-                capturedException.Throw();
+                CancelFailedCall(cts, ex);
+                throw;
             }
             finally
             {
@@ -165,10 +172,8 @@ namespace Akka.Util.Internal
             }
             catch (Exception ex)
             {
-                cts.Cancel(); // Signal the protected delegate that operation has been canceled
-                var capturedException = ExceptionDispatchInfo.Capture(ex);
-                CallFails(capturedException.SourceException);
-                capturedException.Throw();
+                CancelFailedCall(cts, ex);
+                throw;
             }
             finally
             {
@@ -190,10 +195,8 @@ namespace Akka.Util.Internal
             }
             catch (Exception ex)
             {
-                cts.Cancel(); // Signal the protected delegate that operation has been canceled
-                var capturedException = ExceptionDispatchInfo.Capture(ex);
-                CallFails(capturedException.SourceException);
-                capturedException.Throw();
+                CancelFailedCall(cts, ex);
+                throw;
             }
             finally
             {

@@ -332,6 +332,7 @@
   <Folder Name="/Examples/Persistence/">
     <Project Path="src/examples/Akka.Persistence.Custom.Tests/Akka.Persistence.Custom.Tests.csproj" />
     <Project Path="src/examples/Akka.Persistence.Custom/Akka.Persistence.Custom.csproj" />
+    <Project Path="src/examples/AppConfig/AppConfig.csproj" />
     <Project Path="src/examples/PersistenceExample/PersistenceExample.csproj" />
   </Folder>
   <Folder Name="/Examples/TcpEchoServer/">

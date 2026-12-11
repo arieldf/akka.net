@@ -1,20 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
-
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>netcoreapp3.1</TargetFramework>
+    <TargetFramework>$(NetTestVersion)</TargetFramework>
   </PropertyGroup>
 
   <ItemGroup>
-    <None Remove="App.config" />
+    <PackageReference Include="System.Configuration.ConfigurationManager" Version="$(ConfigurationManagerVersion)" />
+    <ProjectReference Include="..\..\contrib\persistence\Akka.Persistence.Embedded\Akka.Persistence.Embedded.csproj" />
   </ItemGroup>
-
-  <ItemGroup>
-    <Content Include="App.config" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <ProjectReference Include="..\..\contrib\persistence\Akka.Persistence.Sqlite\Akka.Persistence.Sqlite.csproj" />
-  </ItemGroup>
-
 </Project>

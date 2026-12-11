@@ -5,29 +5,35 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+#nullable enable
 using System;
-using System.Collections.Generic;
 using System.Configuration;
+using System.Text.Json;
+using System.Threading.Tasks;
 using Akka.Actor;
 using Akka.Configuration;
-using Akka.Persistence.Sql.Common;
-using Akka.Persistence.Sqlite.Journal;
-using Akka.Persistence.Sqlite;
-using Akka.Util.Internal;
+using Akka.Persistence.Embedded;
+using Microsoft.Data.Sqlite;
 
 namespace AppConfig
 {
-    class Program
+    internal static class Program
     {
-        static void Main(string[] args)
+        public static async Task Main()
         {
-            var system = ActorSystem.Create(Guid.NewGuid().ToString(), ConfigurationFactory.Load());
-            SqlitePersistence.Get(system);
-            var config = system.Settings.Config.GetConfig("akka.persistence.journal.sqlite");
-            var setup = new BatchingSqliteJournalSetup(config);
+            var name = ConfigurationManager.AppSettings["journalConnectionStringName"]
+                ?? throw new ConfigurationErrorsException("Set journalConnectionStringName in App.config.");
+            var connection = ConfigurationManager.ConnectionStrings[name]?.ConnectionString
+                ?? throw new ConfigurationErrorsException($"Missing connection string '{name}' in App.config.");
+            var config = ConfigurationFactory.ParseString(
+                $"{SqlitePersistence.JournalPluginId}.connection-string = {JsonSerializer.Serialize(connection)}")
+                .WithFallback(SqlitePersistence.DefaultConfiguration);
 
-            Console.WriteLine("If running properly, BatchingSqliteJournalSetup.ConnectionString should return 'myDB://MyConnectionString'.");
-            Console.WriteLine($"Connection string is: {setup.ConnectionString}");
+            using var system = ActorSystem.Create("app-config-example", config);
+            var journal = system.Settings.Config.GetConfig(SqlitePersistence.JournalPluginId);
+            var database = new SqliteConnectionStringBuilder(journal.GetString("connection-string")).DataSource;
+            Console.WriteLine($"SQLite journal database: {database}");
+            await system.Terminate();
         }
     }
 }

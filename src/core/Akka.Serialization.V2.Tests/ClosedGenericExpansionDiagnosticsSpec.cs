@@ -135,6 +135,27 @@ public sealed class ClosedGenericExpansionDiagnosticsSpec
             diagnostic.GetMessage(null).Contains("3", StringComparison.Ordinal));
     }
 
+    [Fact(DisplayName = "Distinct protocols may use serializers with the same simple class name")]
+    public void Should_GenerateBothSerializers_When_ClassNamesMatchAcrossNamespaces()
+    {
+        static string Module(string ns, int id) => $$"""
+            namespace {{ns}}
+            {
+                public interface IProtocol { }
+                [AkkaSerializable(Manifest = "value")]
+                public sealed record Message([property: AkkaField(1)] string Value) : IProtocol;
+                [AkkaSerializer<IProtocol>("{{ns}}", {{id}})]
+                public sealed partial class Wire : AkkaSerializer
+                {
+                    public static partial global::Akka.Serialization.SerializerDetails CreateSerializerDetails(global::Akka.Actor.ExtendedActorSystem system);
+                }
+            }
+            """;
+        var result = GeneratorTestHarness.Run("using Akka.Serialization.V2; " + Module("Orders", 130100) + Module("Billing", 130101));
+        result.AllDiagnostics.Where(d => d.Severity == DiagnosticSeverity.Error || d.Id == "CS8785").Should().BeEmpty();
+        result.GeneratedSources.Should().HaveCount(2);
+    }
+
     [Fact(DisplayName = "Generator should report AKKASG041 when two serializers in the same compilation both adopt the same type")]
     public void Generator_should_report_AKKASG041_when_two_serializers_adopt_the_same_type()
     {

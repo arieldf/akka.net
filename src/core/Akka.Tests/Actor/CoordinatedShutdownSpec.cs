@@ -402,6 +402,22 @@ namespace Akka.Tests.Actor
                 });
         }
 
+#nullable enable
+        [Fact(DisplayName = "Normal process exit uses the coordinated shutdown reason")]
+        public async Task Should_UseReasonExitCode_When_ActorSystemTerminatesNormally()
+        {
+            var shutdown = new CoordinatedShutdown(ExtSys, new Dictionary<string, Phase>
+            {
+                [PhaseActorSystemTerminate] = EmptyPhase
+            });
+            var status = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+            InitPhaseActorSystemTerminate(Sys, ConfigurationFactory.ParseString("exit-clr=on"), shutdown,
+                code => status.TrySetResult(code));
+            await shutdown.Run(customReason).WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(customReason.ExitCode, await status.Task.WaitAsync(TimeSpan.FromSeconds(2)));
+        }
+#nullable restore
+
         [Fact]
         public async Task CoordinatedShutdown_must_terminate_ActorSystem()
         {

@@ -40,7 +40,7 @@ namespace Akka.Actor
 
             var phases = CoordinatedShutdown.PhasesFromConfig(conf);
             var coord = new CoordinatedShutdown(system, phases);
-            CoordinatedShutdown.InitPhaseActorSystemTerminate(system, conf, coord);
+            CoordinatedShutdown.InitPhaseActorSystemTerminate(system, conf, coord, Environment.Exit);
             CoordinatedShutdown.InitClrHook(system, conf, coord);
             return coord;
         }
@@ -661,7 +661,9 @@ namespace Akka.Actor
         /// <param name="system">The actor system for this extension.</param>
         /// <param name="conf">The HOCON configuration.</param>
         /// <param name="coord">The <see cref="CoordinatedShutdown"/> plugin instance.</param>
-        internal static void InitPhaseActorSystemTerminate(ActorSystem system, Config conf, CoordinatedShutdown coord)
+        /// <param name="exitProcess">Exits the current process with the shutdown reason's status code.</param>
+#nullable enable
+        internal static void InitPhaseActorSystemTerminate(ActorSystem system, Config conf, CoordinatedShutdown coord, Action<int> exitProcess)
         {
             var terminateActorSystem = system.Settings.CoordinatedShutdownTerminateActorSystem;
             var exitClr = conf.GetBoolean("exit-clr", false);
@@ -681,7 +683,7 @@ namespace Akka.Actor
                         {
                             if (!system.WhenTerminated.Wait(timeout) && !coord._runningClrHook)
                             {
-                                Environment.Exit(coord.ShutdownReason?.ExitCode ?? 0);
+                                exitProcess(coord.ShutdownReason?.ExitCode ?? 0);
                             }
                         });
                     }
@@ -692,7 +694,7 @@ namespace Akka.Actor
                         {
                             if (exitClr && !coord._runningClrHook)
                             {
-                                Environment.Exit(0);
+                                exitProcess(coord.ShutdownReason?.ExitCode ?? 0);
                             }
 
                             return Done.Instance;
@@ -700,7 +702,7 @@ namespace Akka.Actor
                     }
                     else if (exitClr)
                     {
-                        Environment.Exit(coord.ShutdownReason?.ExitCode ?? 0);
+                        exitProcess(coord.ShutdownReason?.ExitCode ?? 0);
                         return TaskEx.Completed;
                     }
                     else
@@ -710,6 +712,8 @@ namespace Akka.Actor
                 });
             }
         }
+
+#nullable restore
 
         /// <summary>
         /// Initializes the CLR hook for handling process termination signals.

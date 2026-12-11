@@ -1,3 +1,5 @@
+#nullable enable
+
 using Akka.Reminders.Storage;
 
 namespace Akka.Reminders.Tests.Storage;
@@ -16,6 +18,57 @@ public class InMemoryReminderStorageSpecs : ReminderStorageSpecBase
     {
         // In-memory storage doesn't need cleanup
         return Task.CompletedTask;
+    }
+
+    [Fact(DisplayName = "Should_ReturnEmptyOverview_When_AllPendingOneOffsHaveExpired")]
+    public async Task Should_ReturnEmptyOverview_When_AllPendingOneOffsHaveExpired()
+    {
+        var storage = new InMemoryReminderStorage();
+        var now = DateTimeOffset.UnixEpoch;
+        var ct = TestContext.Current.CancellationToken;
+        var oneOff = CreateTestReminder(when: now.AddMinutes(-5));
+        await storage.UpsertReminderOccurrencesAsync([
+            oneOff with { DeliveryDeadlineUtc = now },
+            oneOff with { Key = CreateTestKey("expired"), DeliveryDeadlineUtc = now.AddMinutes(-1) }
+        ], ct);
+
+        Assert.Equal(ReminderOverview.Empty, await storage.GetRemindersOverviewAsync(now, ct));
+    }
+
+    [Fact(DisplayName = "Should_CountActiveRemindersAndUseEarliestInstant_When_DeadlinesAndOffsetsVary")]
+    public async Task Should_CountActiveRemindersAndUseEarliestInstant_When_DeadlinesAndOffsetsVary()
+    {
+        var storage = new InMemoryReminderStorage();
+        var now = DateTimeOffset.UnixEpoch;
+        var ct = TestContext.Current.CancellationToken;
+        var earliest = now.AddMinutes(-5);
+        var recurring = CreateTestReminder(key: CreateTestKey("recurring"), when: earliest.ToOffset(TimeSpan.FromHours(2)))
+            with { RepeatInterval = TimeSpan.FromHours(1), DeliveryDeadlineUtc = now.AddMinutes(-1) };
+        var tied = CreateTestReminder(key: CreateTestKey("tied"), when: earliest.ToOffset(TimeSpan.FromHours(3)));
+        var later = CreateTestReminder(key: CreateTestKey("later"), when: now.AddMinutes(2).ToOffset(TimeSpan.FromHours(-3)))
+            with { AttemptCount = 1, OccurrenceDueTimeUtc = now.AddHours(-2) };
+        var expired = CreateTestReminder(key: CreateTestKey("expired"), when: now.AddHours(-1))
+            with { DeliveryDeadlineUtc = now };
+        await storage.UpsertReminderOccurrencesAsync([later, recurring, expired, tied], ct);
+
+        var overview = await storage.GetRemindersOverviewAsync(now, ct);
+
+        Assert.Equal(3, overview.TotalPendingReminders);
+        Assert.Equal(TimeSpan.FromMinutes(-5), overview.TimeUntilNext);
+    }
+
+    [Fact(DisplayName = "Should_ReturnOnePendingReminder_When_ItIsDueAtTheMaximumTimestamp")]
+    public async Task Should_ReturnOnePendingReminder_When_ItIsDueAtTheMaximumTimestamp()
+    {
+        var storage = new InMemoryReminderStorage();
+        var ct = TestContext.Current.CancellationToken;
+        var now = DateTimeOffset.MaxValue.AddMinutes(-1);
+        await storage.ScheduleReminderAsync(CreateTestReminder(when: DateTimeOffset.MaxValue), ct);
+
+        var overview = await storage.GetRemindersOverviewAsync(now, ct);
+
+        Assert.Equal(1, overview.TotalPendingReminders);
+        Assert.Equal(TimeSpan.FromMinutes(1), overview.TimeUntilNext);
     }
 
     [Fact(DisplayName = "Should_ReturnRowsInEntityKeyOrder_When_RowsShareADueTime")]

@@ -318,18 +318,25 @@ public sealed class InMemoryReminderStorage : IConditionalReminderMutationStorag
     /// <inheritdoc />
     public Task<ReminderOverview> GetRemindersOverviewAsync(DateTimeOffset now, CancellationToken ct = default)
     {
-        var pending = _pendingReminders.Values
-            .Where(r => IsActivePending(r, now))
-            .OrderBy(r => r.When)
-            .ToList();
+        long count = 0;
+        var earliest = DateTimeOffset.MaxValue;
+        foreach (var reminder in _pendingReminders.Values)
+        {
+            if (!IsActivePending(reminder, now))
+                continue;
 
-        if (pending.Count == 0)
+            count++;
+            if (reminder.When < earliest)
+                earliest = reminder.When;
+        }
+
+        if (count == 0)
             return Task.FromResult(ReminderOverview.Empty);
 
         return Task.FromResult(new ReminderOverview
         {
-            TotalPendingReminders = pending.Count,
-            TimeUntilNext = pending[0].When - now
+            TotalPendingReminders = count,
+            TimeUntilNext = earliest - now
         });
     }
 

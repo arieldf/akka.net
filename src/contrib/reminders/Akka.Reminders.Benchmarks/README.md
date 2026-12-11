@@ -1,4 +1,15 @@
-# Scheduler throughput comparison
+# Reminder benchmarks
+
+## In-memory reminder overview
+
+This BenchmarkDotNet fixture measures one overview read at 0, 10, 1,000, and 25,000 stored
+reminders. It seeds live, expired, and recurring reminders in memory before timing.
+
+```bash
+dotnet run -c Release --project src/contrib/reminders/Akka.Reminders.Benchmarks -- --in-memory-overview
+```
+
+## Scheduler throughput comparison
 
 The scheduler harness measures real PostgreSQL reads, batched mutation commits, and envelope sends.
 It uses a counting resolver instead of a consumer and freezes the clock during each run. The timed
@@ -24,9 +35,10 @@ of 1,000, commit chunks of 100, five seconds of slippage, a one-hour recurring i
 ack timeout. One warmup precedes the requested measured runs. Output includes elapsed milliseconds,
 delivery counts, fetches, commits, overview reads, and occurrence status reads.
 
-For a revision comparison, copy the same `SchedulerThroughput.cs`, `Program.cs`, and
-`SqlReminderBenchmarkBase.cs` into three isolated worktrees and build each in Release. Keep the
-database and harness identical; run the comparisons serially without concurrent builds or tests.
+For a revision comparison, copy the same `SchedulerThroughput.cs`, `SqlReminderBenchmarkBase.cs`,
+`InMemoryReminderOverviewBenchmarks.cs`, and `Program.cs` into three isolated worktrees and build
+each in Release. Use the same database and harness for all three runs. Run the comparisons serially
+without concurrent builds or tests.
 
 ```bash
 python3 src/Akka.Reminders.Benchmarks/compare-scheduler.py \

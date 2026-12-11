@@ -4,6 +4,8 @@
 //  </copyright>
 // -----------------------------------------------------------------------
 
+#nullable enable
+
 using System.Collections.Generic;
 using System.Linq;
 using Akka.Configuration;
@@ -77,10 +79,11 @@ namespace Akka.Hosting.Configuration
         
         private static IHoconElement ToHoconElement(this IConfigurationSection config, bool normalizeKeys)
         {
-            if (config.IsArray())
+            var children = config.GetChildren().ToArray();
+            if (children.Length > 0 && children.All(c => int.TryParse(c.Key, out _)))
             {
                 var array = new HoconArray();
-                foreach (var child in config.GetChildren().OrderBy(c => int.Parse(c.Key)))
+                foreach (var child in children.OrderBy(c => int.Parse(c.Key)))
                 {
                     var value = new HoconValue();
                     var element = child.ToHoconElement(normalizeKeys);
@@ -90,10 +93,10 @@ namespace Akka.Hosting.Configuration
                 return array;
             }
             
-            if (config.IsObject())
+            if (children.Length > 0 && config.Value == null)
             {
                 var rootObject = new HoconObject();
-                foreach (var child in config.GetChildren())
+                foreach (var child in children)
                 {
                     var value = child.ExpandKey(rootObject, normalizeKeys);
                     value.AppendValue(child.ToHoconElement(normalizeKeys));
@@ -118,15 +121,6 @@ namespace Akka.Hosting.Configuration
             var first = list.First();
             list.RemoveAt(0);
             return first;
-        }
-
-        private static bool IsObject(this IConfigurationSection config)
-            => config.GetChildren().Any() && config.Value == null;
-
-        private static bool IsArray(this IConfiguration config)
-        {
-            var children = config.GetChildren().ToArray();
-            return children.Length > 0 && children.All(c => int.TryParse(c.Key, out _));
         }
     }
 }

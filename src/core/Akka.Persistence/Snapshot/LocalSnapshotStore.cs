@@ -28,7 +28,7 @@ namespace Akka.Persistence.Snapshot
     /// </remarks>
     public class LocalSnapshotStore : SnapshotStore
     {
-        private static readonly Regex FilenameRegex = new(@"^snapshot-(.+)-(\d+)-(\d+)", RegexOptions.Compiled);
+        private static readonly Regex FilenameRegex = new(@"^snapshot-(.+)-(\d+)-(\d+)\z", RegexOptions.Compiled);
 
         private readonly int _maxLoadAttempts;
         private readonly MessageDispatcher _streamDispatcher;
@@ -274,8 +274,8 @@ namespace Akka.Persistence.Snapshot
             var snapshots = GetSnapshotDir()
                 .EnumerateFiles("snapshot-" + Uri.EscapeDataString(persistenceId) + "-*", SearchOption.TopDirectoryOnly)
                 .Select(ExtractSnapshotMetadata)
-                .Where(m=>m.PersistenceId == persistenceId)
-                .Where(metadata => metadata != null && criteria.IsMatch(metadata) && !_saving.Contains(metadata)).ToList();
+                .Where(metadata => metadata != null && metadata.PersistenceId == persistenceId &&
+                                   criteria.IsMatch(metadata) && !_saving.Contains(metadata)).ToList();
 
             snapshots.Sort(SnapshotMetadata.Comparer);
 
@@ -291,7 +291,7 @@ namespace Akka.Persistence.Snapshot
                 var seqNrString = match.Groups[2].Value;
                 var timestampTicks = match.Groups[3].Value;
 
-                if (long.TryParse(seqNrString, out var sequenceNr) && long.TryParse(timestampTicks, out var ticks))
+                if (long.TryParse(seqNrString, out var sequenceNr) && long.TryParse(timestampTicks, out var ticks) && ticks <= DateTime.MaxValue.Ticks)
                 {
                     return new SnapshotMetadata(pid, sequenceNr, DateTime.SpecifyKind(new DateTime(ticks), DateTimeKind.Utc));
                 }
@@ -338,7 +338,10 @@ namespace Akka.Persistence.Snapshot
 
         private static bool SnapshotSequenceNrFilenameFilter(FileInfo fileInfo, SnapshotMetadata metadata)
         {
-            var match = FilenameRegex.Match(fileInfo.Name);
+            var filename = fileInfo.Name;
+            if (filename.EndsWith(".tmp", StringComparison.Ordinal))
+                filename = Path.GetFileNameWithoutExtension(filename);
+            var match = FilenameRegex.Match(filename);
             if (match.Success)
             {
                 var pid = Uri.UnescapeDataString(match.Groups[1].Value);

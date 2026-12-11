@@ -6,6 +6,8 @@
 //-----------------------------------------------------------------------
 
 using System;
+using System.IO;
+using System.Threading.Tasks;
 using Akka.Actor;
 using Xunit;
 
@@ -87,9 +89,30 @@ namespace Akka.Persistence.Tests
             }
         }
 
-        public SnapshotRecoveryLocalStoreSpec() : base(Configuration("SnapshotRecoveryLocalStoreSpec"))
+        public SnapshotRecoveryLocalStoreSpec(ITestOutputHelper output) : base(Configuration("SnapshotRecoveryLocalStoreSpec"), output)
         {
             _extendedName = _persistenceId + "italy";
+        }
+
+        [Fact(DisplayName = "Local snapshot recovery ignores abandoned temporary files")]
+        public async Task Should_load_committed_snapshot_when_newer_temporary_files_exist()
+        {
+            var probe = CreateTestProbe();
+            var store = Persistence.Instance.Apply(Sys).SnapshotStoreFor(null);
+            var metadata = new SnapshotMetadata(_persistenceId, 1, DateTime.UtcNow);
+            probe.Send(store, new SaveSnapshot(metadata, "committed"));
+            await probe.ExpectMsgAsync<SaveSnapshotSuccess>();
+
+            var directory = Sys.Settings.Config.GetString("akka.persistence.snapshot-store.local.dir");
+            var attempts = Sys.Settings.Config.GetInt("akka.persistence.snapshot-store.local.max-load-attempts");
+            for (var i = 0; i < attempts; i++)
+            {
+                var filename = $"snapshot-{_persistenceId}-{i + 2}-{metadata.Timestamp.Ticks}.tmp";
+                await File.WriteAllTextAsync(Path.Combine(directory, filename), "incomplete");
+            }
+            probe.Send(store, new LoadSnapshot(_persistenceId, SnapshotSelectionCriteria.Latest, long.MaxValue));
+            var loaded = await probe.ExpectMsgAsync<LoadSnapshotResult>();
+            Assert.Equal("committed", loaded.Snapshot.Snapshot);
         }
 
         [Fact]

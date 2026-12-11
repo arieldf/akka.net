@@ -6,6 +6,7 @@
 //-----------------------------------------------------------------------
 
 #nullable enable
+using System.Collections.Immutable;
 using System.Numerics;
 using Akka.Actor;
 using Akka.Cluster;
@@ -73,6 +74,46 @@ namespace Akka.DistributedData.Tests
             c6.State[_node1].Should().Be(7);
             c6.State[_node2].Should().Be(10);
             c6.Value.Should().Be(17);
+        }
+
+        [Fact(DisplayName = "GCounter preserves unsigned total and component wraparound across a delta reset")]
+        public void Should_PreserveUnsignedTotals_When_AnIncrementOverflows()
+        {
+            var initial = new GCounter(ImmutableDictionary<UniqueAddress, ulong>.Empty
+                .Add(_node1, ulong.MaxValue - 1)
+                .Add(_node2, 1));
+
+            var totalWrapped = initial.Increment(_node3, 2);
+            var componentWrapped = totalWrapped.Increment(_node1, 3);
+            var reset = componentWrapped.ResetDelta();
+
+            Assert.Equal(ulong.MaxValue, initial.Value);
+            Assert.Equal(1UL, totalWrapped.Value);
+            Assert.Equal(1UL, componentWrapped.State[_node1]);
+            Assert.Equal(4UL, componentWrapped.Value);
+            Assert.Equal(3UL, componentWrapped.Delta.Value);
+            Assert.Same(componentWrapped.State, reset.State);
+            Assert.Equal(4UL, reset.Value);
+            Assert.Null(reset.Delta);
+            Assert.Same(reset, reset.ResetDelta());
+            Assert.Same(reset, reset.Increment(_node1, 0));
+        }
+
+        [Fact(DisplayName = "GCounter preserves fast-forward merges and new deltas after resetting")]
+        public void Should_PreserveMergedValues_When_IncrementingAfterDeltaReset()
+        {
+            var original = GCounter.Empty;
+            var reset = original.Increment(_node1, 5).Increment(_node2, 7).ResetDelta();
+            Assert.Same(reset, original.Merge(reset));
+
+            var updated = reset.Increment(_node2, 3);
+            Assert.Equal(15UL, updated.Value);
+            Assert.Equal(10UL, updated.Delta.Value);
+            Assert.False(updated.Delta.State.ContainsKey(_node1));
+
+            var peer = GCounter.Empty.Increment(_node1, 8);
+            Assert.Equal(18UL, peer.MergeDelta(updated.Delta).Value);
+            Assert.Equal(18UL, updated.Merge(peer).Value);
         }
 
         [Fact]

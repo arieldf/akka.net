@@ -84,10 +84,13 @@ namespace Akka.DistributedData
         /// <param name="state">The map of node addresses to their counter values.</param>
         /// <param name="delta">The optional delta state accumulated for replication.</param>
         internal GCounter(ImmutableDictionary<UniqueAddress, ulong> state, GCounter delta = null)
+            : this(state, state.Aggregate(Zero, (total, entry) => total + entry.Value), delta) { }
+
+        private GCounter(ImmutableDictionary<UniqueAddress, ulong> state, ulong value, GCounter delta = null)
         {
             _syncRoot = delta;
             State = state;
-            Value = State.Aggregate(Zero, (v, acc) => v + acc.Value);
+            Value = value;
         }
 
         public ImmutableHashSet<UniqueAddress> ModifiedByNodes => State.Keys.ToImmutableHashSet();
@@ -113,7 +116,7 @@ namespace Akka.DistributedData
                     ImmutableDictionary.CreateRange(new[] { new KeyValuePair<UniqueAddress, ulong>(node, nextValue) }))
                 : new GCounter(Delta.State.SetItem(node, nextValue));
 
-            return AssignAncestor(new GCounter(State.SetItem(node, nextValue), newDelta));
+            return AssignAncestor(new GCounter(State.SetItem(node, nextValue), unchecked(Value + n), newDelta));
         }
 
         /// <summary>
@@ -148,7 +151,7 @@ namespace Akka.DistributedData
         IReplicatedData IDeltaReplicatedData.MergeDelta(IReplicatedDelta delta) => MergeDelta((GCounter)delta);
         IReplicatedData IDeltaReplicatedData.ResetDelta() => ResetDelta();
 
-        public GCounter ResetDelta() => Delta == null ? this : AssignAncestor(new GCounter(State));
+        public GCounter ResetDelta() => Delta == null ? this : AssignAncestor(new GCounter(State, Value));
 
         /// <summary>
         /// Returns whether this counter contains a component for the removed node that requires pruning.

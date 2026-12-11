@@ -611,11 +611,12 @@ namespace Akka.Streams.Implementation
     {
         #region stage logic
 
+#nullable enable
         private sealed class Logic : InGraphStageLogic
         {
             private readonly SeqStage<T> _stage;
             private readonly TaskCompletionSource<IImmutableList<T>> _promise;
-            private IImmutableList<T> _buf = ImmutableList<T>.Empty;
+            private readonly ImmutableList<T>.Builder _elements = ImmutableList.CreateBuilder<T>();
             private bool _completionSignalled;
 
             public Logic(SeqStage<T> stage, TaskCompletionSource<IImmutableList<T>> promise) : base(stage.Shape)
@@ -628,13 +629,13 @@ namespace Akka.Streams.Implementation
 
             public override void OnPush()
             {
-                _buf = _buf.Add(Grab(_stage.In));
+                _elements.Add(Grab(_stage.In));
                 Pull(_stage.In);
             }
 
             public override void OnUpstreamFinish()
             {
-                _promise.TrySetResult(_buf);
+                _promise.TrySetResult(_elements.ToImmutable());
                 _completionSignalled = true;
                 CompleteStage();
             }
@@ -657,6 +658,7 @@ namespace Akka.Streams.Implementation
 
         #endregion
 
+#nullable restore
         /// <summary>
         /// Creates a sink stage that collects all upstream elements into an immutable list.
         /// </summary>

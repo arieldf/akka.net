@@ -155,6 +155,33 @@ namespace Akka.Benchmarks.Streams
             return _completion;
         }
 
+#nullable enable
+        [IterationSetup(Target = nameof(Delimiter_DecodeFalsePrefixes))]
+        public void SetupDelimiterDecodeFalsePrefixes()
+        {
+            // Three newlines inside the payload are failed prefixes of the blank-line delimiter.
+            var bytes = new byte[MessageSize + 2];
+            bytes.AsSpan(0, MessageSize).Fill((byte)'x');
+            for (var line = 1; line < 4; line++)
+                bytes[MessageSize * line / 4] = (byte)'\n';
+            "\n\n"u8.CopyTo(bytes.AsSpan(MessageSize));
+
+            var chunks = Enumerable.Repeat(new ReadOnlySequence<byte>(bytes), MessageCount);
+            _gate = new TaskCompletionSource<NotUsed>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _completion = Source.FromTask(_gate.Task)
+                .ConcatMany(_ => Source.From(chunks))
+                .Via(Framing.Delimiter("\n\n"u8.ToArray(), MaxFrameLength))
+                .RunWith(Sink.Ignore<ReadOnlySequence<byte>>(), _materializer);
+        }
+
+        [Benchmark(OperationsPerInvoke = MessageCount)]
+        public Task Delimiter_DecodeFalsePrefixes()
+        {
+            _gate.SetResult(NotUsed.Instance);
+            return _completion;
+        }
+#nullable restore
+
         [IterationSetup(Target = nameof(JsonFraming_MultiChunk))]
         public void SetupJsonFramingMultiChunk()
         {

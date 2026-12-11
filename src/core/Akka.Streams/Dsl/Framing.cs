@@ -252,6 +252,7 @@ namespace Akka.Streams.Dsl
             protected override GraphStageLogic CreateLogic(Attributes inheritedAttributes) => new Logic(this);
         }
 
+#nullable enable
         private sealed class DelimiterFramingStage : SimpleLinearGraphStage<ReadOnlySequence<byte>>
         {
             #region Logic
@@ -387,8 +388,8 @@ namespace Akka.Streams.Dsl
                         }
                         else
                         {
-                            // possibleMatchPos was not actually a match
-                            _nextPossibleMatch++;
+                            // A delimiter can still start one byte after this failed match.
+                            _nextPossibleMatch = possibleMatchPosition + 1;
                             continue;
                         }
 
@@ -416,6 +417,7 @@ namespace Akka.Streams.Dsl
 
             public override string ToString() => "DelimiterFraming";
         }
+#nullable restore
 
         private sealed class LengthFieldFramingStage : SimpleLinearGraphStage<ReadOnlySequence<byte>>
         {

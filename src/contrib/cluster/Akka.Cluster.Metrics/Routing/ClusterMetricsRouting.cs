@@ -5,6 +5,8 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -33,8 +35,8 @@ namespace Akka.Cluster.Metrics
     /// </summary>
     public sealed class AdaptiveLoadBalancingRoutingLogic : RoutingLogic, IClusterMetricsRoutingLogic
     {
-        private readonly ActorSystem _system;
         private readonly IMetricsSelector _metricsSelector;
+        private readonly bool _canReuseWeights;
         private readonly Cluster _cluster;
         private readonly AtomicReference<Tuple<ImmutableArray<Routee>, IImmutableSet<NodeMetrics>, Option<WeightedRoutees>>> _weightedRouteesRef;
 
@@ -47,13 +49,14 @@ namespace Akka.Cluster.Metrics
         /// </param>
         public AdaptiveLoadBalancingRoutingLogic(ActorSystem system, IMetricsSelector? metricsSelector = null)
         {
-            _system = system;
             _metricsSelector = metricsSelector ?? MixMetricsSelector.Instance;
+            // Custom selectors may change their weights between metrics events.
+            _canReuseWeights = ReferenceEquals(_metricsSelector, MixMetricsSelector.Instance)
+                || ReferenceEquals(_metricsSelector, MemoryMetricsSelector.Instance)
+                || ReferenceEquals(_metricsSelector, CpuMetricsSelector.Instance);
             _cluster = Cluster.Get(system);
             
-            // The current weighted routees, if any. Weights are produced by the metricsSelector
-            // via the metricsListener Actor. It's only updated by the actor, but accessed from
-            // the threads of the sender()s.
+            // Metrics events and routing threads publish the routee snapshot and its weights together.
             _weightedRouteesRef = new AtomicReference<Tuple<ImmutableArray<Routee>, IImmutableSet<NodeMetrics>, Option<WeightedRoutees>>>(
                 Tuple.Create<ImmutableArray<Routee>, IImmutableSet<NodeMetrics>, Option<WeightedRoutees>>(
                     ImmutableArray<Routee>.Empty, ImmutableHashSet<NodeMetrics>.Empty, Option<WeightedRoutees>.None
@@ -85,14 +88,15 @@ namespace Akka.Cluster.Metrics
                 var oldValue = _weightedRouteesRef.Value;
                 var (oldRoutees, oldMetrics, oldWeightedRoutees) = oldValue;
 
-                if (oldRoutees.Equals(routees.ToImmutableArray()))
+                if (_canReuseWeights && SameRoutees(oldRoutees, routees))
                     return oldWeightedRoutees;
                 
-                var weightedRoutees = new WeightedRoutees(routees.ToImmutableArray(), _cluster.SelfAddress, 
+                var snapshot = routees.ToImmutableArray();
+                var weightedRoutees = new WeightedRoutees(snapshot, _cluster.SelfAddress,
                     _metricsSelector.Weights(oldMetrics).ToImmutableDictionary(pair => pair.Key, pair => pair.Value));
                 
                 // ignore, don't update, in case of CAS failure
-                _weightedRouteesRef.CompareAndSet(oldValue, Tuple.Create(routees.ToImmutableArray(), oldMetrics, weightedRoutees.AsOption()));
+                _weightedRouteesRef.CompareAndSet(oldValue, Tuple.Create(snapshot, oldMetrics, weightedRoutees.AsOption()));
                 return weightedRoutees;
             }
 
@@ -109,6 +113,21 @@ namespace Akka.Cluster.Metrics
             {
                 return routees[ThreadLocalRandom.Current.Next(routees.Length)];
             }
+        }
+
+        private static bool SameRoutees(ImmutableArray<Routee> snapshot, Routee[] routees)
+        {
+            if (snapshot.Length != routees.Length)
+                return false;
+
+            // Select must return an instance from the caller's array, even for equal wrappers.
+            for (var i = 0; i < routees.Length; i++)
+            {
+                if (!ReferenceEquals(snapshot[i], routees[i]))
+                    return false;
+            }
+
+            return true;
         }
     }
 

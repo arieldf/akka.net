@@ -5,6 +5,8 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+#nullable enable
+
 using System;
 using System.Buffers;
 using System.Collections.Generic;
@@ -171,6 +173,18 @@ namespace Akka.Streams.Tests.Dsl
                         results[j].ToArray().SequenceEqual(testSequence[j].ToArray()).Should().BeTrue();
                 }
             }
+        }
+
+        [Fact(DisplayName = "Delimiter framing should find an overlapping delimiter split across chunks")]
+        public async Task Should_EmitFrames_When_OverlappingDelimiterSpansChunks()
+        {
+            var frames = await Source.From(new[] { "prefixaaaa", "bendaab" })
+                .Select(chunk => new ReadOnlySequence<byte>(Encoding.ASCII.GetBytes(chunk)))
+                .Via(SimpleLines("aab", maximumBytes: 8, allowTruncation: false))
+                .RunWith(Sink.Seq<string>(), Materializer)
+                .WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+
+            frames.Should().Equal("prefixaa", "end");
         }
 
         [Fact]

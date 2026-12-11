@@ -1825,6 +1825,7 @@ namespace Akka.Streams.Implementation.Fusing
     {
         #region Logic
 
+        #nullable enable
         private sealed class Logic : InAndOutGraphStageLogic
         {
             private readonly Sliding<T> _stage;
@@ -1847,7 +1848,9 @@ namespace Akka.Streams.Implementation.Fusing
                     Push(_stage.Out, _buffer);
                 else if (_stage._step <= _stage._count)
                 {
-                    _buffer = _buffer.Drop(_stage._step).ToImmutableList();
+                    _buffer = _stage._step == 1
+                        ? _buffer.RemoveAt(0)
+                        : _buffer.Drop(_stage._step).ToImmutableList();
                     if (_buffer.Count == _stage._count)
                         Push(_stage.Out, _buffer);
                     else
@@ -1876,6 +1879,7 @@ namespace Akka.Streams.Implementation.Fusing
 
             public override void OnPull() => Pull(_stage.In);
         }
+        #nullable restore
 
         #endregion
 

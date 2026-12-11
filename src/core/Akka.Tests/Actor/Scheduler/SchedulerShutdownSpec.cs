@@ -273,6 +273,34 @@ namespace Akka.Tests.Actor.Scheduler
             Assert.Equal(1, runs);
         }
 
+        [Fact(DisplayName = "Should_DrainAcceptedWork_When_DisposeTimesOut")]
+        public async Task Should_DrainAcceptedWork_When_DisposeTimesOut()
+        {
+            var config = ConfigurationFactory.ParseString("akka.scheduler.shutdown-timeout = 50ms").WithFallback(SchedulerConfig);
+            using var scheduler = new HashedWheelTimerScheduler(config, NoLogger.Instance);
+            var actions = (IActionScheduler)scheduler;
+            using var release = new ManualResetEventSlim();
+            var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var drained = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            actions.ScheduleOnce(TimeSpan.Zero, () =>
+            {
+                entered.SetResult();
+                release.Wait(TestTimeout);
+            });
+            try
+            {
+                await entered.Task.WaitAsync(TestTimeout);
+                actions.ScheduleOnce(TimeSpan.FromHours(1), () => drained.SetResult());
+                await Task.Run(scheduler.Dispose).WaitAsync(TestTimeout);
+                Assert.Throws<SchedulerException>(() => actions.ScheduleOnce(TimeSpan.Zero, () => { }));
+            }
+            finally
+            {
+                release.Set();
+            }
+            await drained.Task.WaitAsync(TestTimeout);
+        }
+
         [Fact(DisplayName = nameof(Should_RunEachLeftoverOnce_When_DisposeCallsOverlap))]
         public async Task Should_RunEachLeftoverOnce_When_DisposeCallsOverlap()
         {

@@ -364,32 +364,44 @@ namespace Akka.Actor
 
         /// <summary>
         /// Stops the scheduler and runs outstanding work. Concurrent callers return immediately
-        /// while the first call completes shutdown and runs the remaining work.
+        /// while the first call completes shutdown. If the worker exceeds the shutdown timeout,
+        /// it finishes outstanding work once its current action returns.
         /// </summary>
         public void Dispose()
         {
             if (Interlocked.Exchange(ref _disposed, 1) != 0)
                 return;
 
-            HashSet<SchedulerRegistration>? unprocessed = null;
+            var previousState = BeginShutdown();
+            if (previousState == WORKER_STATE_INIT)
+            {
+                _cts.Dispose();
+                return;
+            }
+
+            if (previousState == WORKER_STATE_STARTED)
+                _cts.Cancel();
+
+            var stopped = _stopped.Task;
+            if (!stopped.Wait(_shutdownTimeout))
+            {
+                Log.Warning("Failed to shutdown scheduler within {0}", _shutdownTimeout);
+                _ = DrainWhenStopped(stopped);
+                return;
+            }
+
+            DrainOutstanding(stopped.GetAwaiter().GetResult());
+        }
+
+        private async Task DrainWhenStopped(Task<HashSet<SchedulerRegistration>> stopped)
+        {
+            DrainOutstanding(await stopped.ConfigureAwait(false));
+        }
+
+        private void DrainOutstanding(HashSet<SchedulerRegistration> unprocessed)
+        {
             try
             {
-                var previousState = BeginShutdown();
-                if (previousState == WORKER_STATE_INIT)
-                    return;
-
-                if (previousState == WORKER_STATE_STARTED)
-                    _cts.Cancel();
-
-                var stopped = _stopped.Task;
-                if (!stopped.Wait(_shutdownTimeout))
-                {
-                    Log.Warning("Failed to shutdown scheduler within {0}", _shutdownTimeout);
-                    return;
-                }
-
-                // Execute all outstanding work items
-                unprocessed = stopped.GetAwaiter().GetResult();
                 foreach (var task in unprocessed)
                 {
                     try
@@ -414,8 +426,7 @@ namespace Akka.Actor
             }
             finally
             {
-                unprocessed?.Clear();
-                
+                unprocessed.Clear();
                 _timer?.Dispose();
                 _cts.Dispose();
             }

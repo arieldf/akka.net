@@ -546,25 +546,24 @@ namespace Akka.Configuration
         public static readonly Config Empty = ConfigurationFactory.Empty;
 
         internal bool Contains(Config other)
-            => Contains(other.Root.GetObject().Items, "");
+            => Contains(Root.GetObject(), other.Root.GetObject());
 
-        private bool Contains(Dictionary<string, HoconValue> other, string path)
+        private static bool Contains(HoconObject current, HoconObject other)
         {
-            foreach (var kvp in other)
+            foreach (var kvp in other.Items)
             {
-                var currentPath = path == "" ? kvp.Key : $"{path}.\"{kvp.Key}\"";
-                if (!HasPath(currentPath))
+                if (!current.Items.TryGetValue(kvp.Key, out var existing))
                     return false;
 
                 var value = kvp.Value;
                 if (value.IsObject())
                 {
-                    if (!Contains(value.GetObject().Items, currentPath))
+                    if (!existing.IsObject() || !Contains(existing.GetObject(), value.GetObject()))
                         return false;
                 }
                 else if (value.IsArray())
                 {
-                    var list = GetStringList(currentPath);
+                    var list = existing.GetStringList();
                     foreach (var str in value.GetArray().Select(v => v.GetString()))
                     {
                         if (!list.Contains(str))
@@ -573,7 +572,7 @@ namespace Akka.Configuration
                 }
                 else
                 {
-                    if (value.GetString() != GetString(currentPath))
+                    if (value.GetString() != existing.GetString())
                         return false;
                 }
             }

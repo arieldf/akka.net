@@ -157,6 +157,11 @@ namespace Akka.Cluster
                 get { return _roleLeaderMap; }
             }
 
+            internal CurrentClusterState WithLeader(Address leader)
+            {
+                return new CurrentClusterState(_members, _unreachable, _seenBy, leader, _roleLeaderMap);
+            }
+
             /// <summary>
             /// Get address of current leader, if any, within the role set
             /// </summary>

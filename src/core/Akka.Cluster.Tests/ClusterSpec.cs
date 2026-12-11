@@ -62,6 +62,20 @@ namespace Akka.Cluster.Tests
             _cluster = Cluster.Get(Sys);
         }
 
+        [Fact(DisplayName = "Should clear the cluster read view when leadership becomes vacant")]
+        public async Task Should_ClearLeader_When_LeaderChangedHasNoAddress()
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await _cluster.JoinAsync(_selfAddress, timeout.Token);
+            await AwaitAssertAsync(() => ClusterView.Leader.Should().Be(_selfAddress));
+
+            Sys.EventStream.Publish(new ClusterEvent.LeaderChanged(null));
+
+            await AwaitAssertAsync(() => ClusterView.Leader.Should().BeNull());
+            ClusterView.IsLeader.Should().BeFalse();
+            ClusterView.State.Members.Should().Contain(m => m.Address.Equals(_selfAddress));
+        }
+
         internal void LeaderActions()
         {
             _cluster.ClusterCore.Tell(InternalClusterAction.LeaderActionsTick.Instance);

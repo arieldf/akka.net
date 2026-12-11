@@ -2,7 +2,7 @@
 
 **Start with the delimiter scanner, the overlapping sliding window, and chunked reliable delivery.** Each has a localized change, a measurable gain through the public API, and a smaller-input control. `Sink.Seq` is another good first patch for workloads that materialize collections. The review benchmarks live here with their candidate implementations. The baseline is upstream `dev` commit `33d9226f`. The four first patches below have since been implemented in the working tree. [Upstream revision](https://github.com/akkadotnet/akka.net/commit/33d9226f02982fad4faafcc9002b14b0ff406a9c)
 
-[Independent PR branches and briefs for all 24 findings](pull-requests/README.md) · [First four patch measurements and tests](validation/README.md) · [Adaptive routing and GCounter patch validation](validation/cluster.md) · [Four additional scans and project inventory](rescan/README.md)
+[Independent PR branches and briefs for all 24 findings](pull-requests/README.md) · [First four patch measurements and tests](validation/README.md) · [Adaptive routing and GCounter patch validation](validation/cluster.md) · [Consistent hashing, cluster membership and sharding recovery patch validation](validation/routing-membership-recovery.md) · [Four additional scans and project inventory](rescan/README.md)
 
 ## First patches
 
@@ -15,6 +15,8 @@
 
 ## Candidates to match to a workload
 
+Consistent-hash routing, membership events and constant-rate remembered-entity recovery now have independent implementation branches. The table records their initial screening results. The follow-up includes the production patches, smaller inputs and changed-state controls. [Branch measurements](validation/routing-membership-recovery.md)
+
 | Path | Result | Decision |
 |---|---|---|
 | Wildcard actor selection | With one matching child among 128 siblings, reusing the regex per selection reduced delivery time **10.2–11.5×** and allocations from **436 KB to 4.3 KB per send**. The one-child case ran 4–30% slower. | Strong for broad selections. Include the one-child case before adopting the implementation. Preserve case, culture, empty-match and dead-letter behavior. [Selection loop](../src/core/Akka/Actor/ActorSelection.cs#L248) · [Core results](core/README.md) |
@@ -23,7 +25,7 @@
 | Constant-rate remembered-entity recovery | Removing batches of five from the existing immutable set cut total collection work for 5,000 IDs from **583 to 2.25 ms** and **153 to 1.19 MiB**. | Significant allocation relief for the opt-in throttle. Those batches span about 100 seconds at the default pacing for this strategy. Timers, actor creation and acknowledgments were outside this benchmark. [Recovery batching](../src/contrib/cluster/Akka.Cluster.Sharding/Internal/RememberEntityStarter.cs#L137) · [Cluster results](distributed/README.md) |
 | SQLite embedded tagged pages | With the shipped indexes, ordering by the equivalent tag-table column reduced an analyzed 500-event rare-tag page from **17.01 to 4.56 ms**. Common tag was 1.54 to 1.42 ms. | Pursue the SQL-only edit for tagged projections. An optional extra index improved rare-tag reads further and raised a 500-row write batch from 3.63 to 4.44 ms in the fixture. Preserve the shared default schema. [Query](../src/contrib/persistence/Akka.Persistence.Embedded/Query/QuerySql.cs#L57) · [Plans and tradeoffs](sqlite/README.md) |
 | In-memory reminder overview | Keeping the existing values snapshot and finding the count and earliest active time in one pass reduced a 25,000-row lookup from **3.84 to 1.18 ms** and **989 to 201 KB** allocated. | Low-risk change for the in-memory store. The 1,000-row case fell from 95.4 to 31.7 µs. Reuse the existing expiration and recurrence rule. [Storage method](../src/contrib/reminders/Akka.Reminders/Storage/InMemoryReminderStorage.cs#L319) · [Benchmark](reminders/README.md) |
-| Multi-node test output | A case-insensitive level-name lookup reduced processing 2,000 log lines from **18.70 to 11.65 ms**, with **8.53 to 5.44 MB** allocated. | Useful for log-heavy test runs. Coordinate with the open reader-thread work when interpreting CI impact. [Collector benchmark](multinode/README.md) · [Output-draining PR #9237](https://github.com/akkadotnet/akka.net/pull/9237) |
+| Multi-node test output | A case-insensitive level-name lookup reduced processing 2,000 log lines from **18.70 to 11.65 ms**, with **8.53 to 5.44 MB** allocated. | Useful for log-heavy test runs. Measure the collector with the merged output-reader change before projecting a CI-wide gain. [Collector benchmark](multinode/README.md) · [Output-draining PR #9237](https://github.com/akkadotnet/akka.net/pull/9237) |
 
 ## Lower priority and existing work
 

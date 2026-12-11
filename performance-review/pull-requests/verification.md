@@ -1,6 +1,20 @@
 # Standalone branch verification
 
-All six implementation commits have `33d9226f02982fad4faafcc9002b14b0ff406a9c` as their sole parent. Each includes exactly one production file, the finding's regression tests, and its repository benchmark. Adaptive routing also adds the benchmark project's reference to Akka.Cluster.Metrics. The changed paths are disjoint across the six commits.
+Nine branches now target the same reviewed `dev` commit. Their 28 source, test and benchmark paths are disjoint. All 36 branch pairs merged cleanly in both orders. A Release build containing all nine changes passed the full set of 36 API approval and compatibility tests. During validation, upstream advanced three commits to `7e1730f02794`. Git merged each implementation branch with that head in both orders. The paths, file modes, and before-and-after blob IDs of all nine patches matched their original diffs. [Follow-up measurements and controls](../validation/routing-membership-recovery.md) · [Upstream base comparison](https://github.com/akkadotnet/akka.net/compare/33d9226f02982fad4faafcc9002b14b0ff406a9c...7e1730f02794d26e51b6233a5735bdec7e123a51)
+
+## Three further implementation branches
+
+| Branch | Production file | Focused tests passed | Benchmark cases per build |
+|---|---|---:|---:|
+| `feature/perf-membership-event-diff` | [ClusterEvent.cs](../../src/core/Akka.Cluster/ClusterEvent.cs) | 62 | 6 |
+| `feature/perf-consistent-hash-routees` | [ConsistentHashRouter.cs](../../src/core/Akka/Routing/ConsistentHashRouter.cs) | 24 | 9 |
+| `feature/perf-remembered-entity-recovery` | [RememberEntityStarter.cs](../../src/contrib/cluster/Akka.Cluster.Sharding/Internal/RememberEntityStarter.cs) | 11 | 3 |
+
+Each workload ran in four fresh processes across two baseline/candidate pairs in opposite orders. The local correctness fix for vacant leadership at `f5fe61357` also edits `ClusterEvent.cs` and merged cleanly with the member-diff change in both orders. The fix changes the leader field on `CurrentClusterState`. The performance change reads the member set during event computation.
+
+## First six implementation branches
+
+The first six implementation commits have `33d9226f02982fad4faafcc9002b14b0ff406a9c` as their sole parent. Each includes exactly one production file, the finding's regression tests, and its repository benchmark. Adaptive routing also adds the benchmark project's reference to Akka.Cluster.Metrics. The changed paths are disjoint across the six commits.
 
 We compared the Git merge tree for each of the 15 branch pairs in both orders. Each pair merged cleanly and produced the same tree in either order. Merging the six branches together reproduced the intended 19 changed source, test and benchmark paths. The 18 candidate brief commits each add one Markdown file directly on the same base. The review archive holds the shared experiments and raw measurements.
 
@@ -19,7 +33,7 @@ The concurrent correctness review also changed `Framing.cs` and `FramingSpec.cs`
 
 Three future implementation scopes share files with the concurrent fixes. Review the escape handling in `fix/review-json-framing-escapes` when changing the JSON scanner, the tag handling in `fix/review-embedded-tag-roundtrip` when changing the forward tag query, and `fix/review-reminder-timeout-scan` when narrowing SQLite cancellation reads. The cluster metrics merge brief also relies on the smoothing order exercised by the gossip fix. [JSON framing](candidates/json-object-framing.md) · [SQLite tag pages](candidates/sqlite-tagged-pages.md) · [SQLite reminder cancellation](candidates/reminder-cancellation-keys.md) · [Cluster metrics](candidates/cluster-metrics-update.md)
 
-## Isolated Release runs
+## Release checks for the first six branches
 
 Each branch was checked out at the commit listed in the [PR index](README.md), directly on the reviewed base. Its unit-test and benchmark projects built in Release with zero warnings and errors. VSTest ran the focused filter listed in its PR body against the binaries built for that commit. BenchmarkDotNet ran the branch's new workload with one warmup and one measured invocation per parameter case. All 140 tests and 12 benchmark cases passed.
 

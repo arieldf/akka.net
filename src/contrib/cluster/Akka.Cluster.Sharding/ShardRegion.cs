@@ -1005,7 +1005,7 @@ namespace Akka.Cluster.Sharding
                         // the shard may not be technically "homed" inside the proxy, but it does exist.
 #pragma warning disable CS4014
                         ResolveEntityRef(GetNodeAddress(shardRegionRef),
-                            shardRegionRef.Path / shardId / entityId); // needs to run as a detached task
+                            shardRegionRef.Path / Uri.EscapeDataString(shardId) / Uri.EscapeDataString(entityId)); // needs to run as a detached task
 #pragma warning restore CS4014
                     }
 
@@ -1014,7 +1014,7 @@ namespace Akka.Cluster.Sharding
 
 #pragma warning disable CS4014
                 ResolveEntityRef(GetNodeAddress(shardActorRef),
-                    shardActorRef.Path / entityId); // needs to run as a detached task
+                    shardActorRef.Path / Uri.EscapeDataString(entityId)); // needs to run as a detached task
 #pragma warning restore CS4014
             }
             catch (Exception ex)

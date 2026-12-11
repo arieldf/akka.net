@@ -2722,8 +2722,7 @@ public sealed partial class AkkaSerializerGenerator
                 w.Local(target).Line(" = reader.ReadString();");
                 break;
             case FieldKind.ByteArray:
-                w.Raw("var ").Local(target.WithSuffix("Bytes")).Line(" = reader.ReadBytes();");
-                w.Local(target).Raw(" = ").Local(target.WithSuffix("Bytes")).Line("?.ToArray();");
+                w.Local(target).Line(" = reader.ReadBytes()?.ToArray();");
                 break;
             case FieldKind.Int32:
                 w.Local(target).Line(" = reader.ReadInt32();");

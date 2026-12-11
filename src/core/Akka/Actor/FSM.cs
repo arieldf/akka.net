@@ -353,11 +353,9 @@ namespace Akka.Actor
             /// <param name="timeout">The delay before the first delivery and, for repeating timers, between deliveries.</param>
             public void Schedule(IActorRef actor, TimeSpan timeout)
             {
-                var timerMsg = Message is IAutoReceivedMessage ? Message : this;
-
                 _ref = Repeat
-                    ? _scheduler.ScheduleTellRepeatedlyCancelable(timeout, timeout, actor, timerMsg, Context.Self)
-                    : _scheduler.ScheduleTellOnceCancelable(timeout, actor, timerMsg, Context.Self);
+                    ? _scheduler.ScheduleTellRepeatedlyCancelable(timeout, timeout, actor, this, Context.Self)
+                    : _scheduler.ScheduleTellOnceCancelable(timeout, actor, this, Context.Self);
             }
 
             /// <summary>
@@ -1132,16 +1130,21 @@ namespace Akka.Actor
                         || !_timers.TryGetValue(timer.Name, out var oldTimer) 
                         || oldTimer.Generation != timer.Generation) 
                         return true;
+                    if (!timer.Repeat)
+                        _timers.Remove(timer.Name);
+
+                    if (timer.Message is IAutoReceivedMessage control)
+                    {
+                        ((ActorCell)Context).AutoReceiveMessage(new Envelope(control, Self));
+                        return true;
+                    }
+
                     if (_timeoutFuture != null)
                     {
                         _timeoutFuture.Cancel(false);
                         _timeoutFuture = null;
                     }
                     _generation++;
-                    if (!timer.Repeat)
-                    {
-                        _timers.Remove(timer.Name);
-                    }
                     ProcessMsg(timer.Message, timer);
                     return true;
                 }

@@ -30,6 +30,49 @@ namespace Akka.Tests.Actor
             Props.Create(() => new FsmTarget(monitor, interval, repeat, initial ?? (() => 1)));
     }
 
+    public class FsmControlTimerSpec : AkkaSpec
+    {
+        public FsmControlTimerSpec(ITestOutputHelper output) : base(Akka.TestKit.Configs.TestConfigs.TestSchedulerConfig, output)
+        {
+        }
+
+        [Theory(DisplayName = "Should_DiscardQueuedControlMessage_When_FsmTimerIsCancelled")]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task Should_DiscardQueuedControlMessage_When_FsmTimerIsCancelled(bool repeat)
+        {
+            var actor = Sys.ActorOf(Props.Create(() => new CancellingFsm(TestActor)));
+            Watch(actor);
+            actor.Tell(repeat);
+            await ExpectMsgAsync("alive", TimeSpan.FromSeconds(3));
+            Sys.Stop(actor);
+            await ExpectTerminatedAsync(actor, TimeSpan.FromSeconds(3));
+        }
+
+        private sealed class CancellingFsm : FSM<int, int>
+        {
+            public CancellingFsm(IActorRef probe)
+            {
+                StartWith(0, 0);
+                When(0, e =>
+                {
+                    if (e.FsmEvent is bool repeat)
+                    {
+                        var delay = TimeSpan.FromMilliseconds(1);
+                        SetTimer("control", PoisonPill.Instance, delay, repeat);
+                        ((Akka.TestKit.TestScheduler)Context.System.Scheduler).Advance(delay);
+                        CancelTimer("control");
+                        Self.Tell("alive");
+                    }
+                    else
+                        probe.Tell(e.FsmEvent);
+                    return Stay();
+                });
+                Initialize();
+            }
+        }
+    }
+
     public abstract class AbstractTimerSpec : AkkaSpec
     {
         int interval = 1;

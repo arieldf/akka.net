@@ -237,25 +237,30 @@ namespace Akka.Actor
             return _inner.Remove(item);
         }
 
+#nullable enable
         /// <summary>
-        /// Removes items from the head of the queue until an item satisfies the predicate.
+        /// Removes every matching item, preserving the order of the remaining items.
         /// </summary>
-        /// <param name="predicate">The predicate that stops removal when it returns <c>true</c>.</param>
-        /// <returns>The number of items removed from the head of the queue.</returns>
+        /// <param name="predicate">Selects the items to remove.</param>
+        /// <returns>The number of items removed.</returns>
         public int RemoveAll(Predicate<T> predicate)
         {
-            var i = 0;
+            var removed = 0;
             var node = _inner.First;
-            while (!(node == null || predicate(node.Value)))
+            while (node != null)
             {
-                var n = node;
-                node = node.Next;
-                _inner.Remove(n);
-                i++;
+                var next = node.Next;
+                if (predicate(node.Value))
+                {
+                    _inner.Remove(node);
+                    removed++;
+                }
+                node = next;
             }
 
-            return i;
+            return removed;
         }
+#nullable restore
 
         /// <summary>
         /// Adds an item to the end of the queue.

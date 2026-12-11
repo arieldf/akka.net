@@ -294,7 +294,7 @@ internal sealed class SqliteDialect : ISqlDialect
             WHERE completion_status = 'AwaitingAck'
               AND is_completed = 0
               AND ack_deadline_utc <= @Now
-            ORDER BY ack_deadline_utc ASC
+            ORDER BY ack_deadline_utc ASC, shard_region_name, entity_id, reminder_key, due_time_utc
             LIMIT {maxCount};
             """;
     }

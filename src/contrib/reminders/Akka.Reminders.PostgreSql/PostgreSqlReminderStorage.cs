@@ -525,15 +525,41 @@ public sealed class PostgreSqlReminderStorage : IConditionalReminderMutationStor
         var reminders = new List<ScheduledReminder>();
         await using var connection = _dialect.CreateConnection(_settings.ConnectionString);
         await connection.OpenAsync(cancellationToken);
-        await using var command = connection.CreateCommand();
-        command.CommandText = _dialect.GetTimedOutAckRemindersSql(_settings.SchemaName, _settings.TableName, maxCount.Value, _hasRetryPolicyColumn);
-        command.CommandTimeout = (int)_settings.CommandTimeout.TotalSeconds;
-        _dialect.AddParameter(command, "@Now", TruncateToMicroseconds(now));
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-        while (await reader.ReadAsync(cancellationToken))
+        var seen = new HashSet<(ReminderEntity, ReminderKey, DateTimeOffset)>();
+        UnreadablePayloadException? firstSkipped = null;
+        // Read past an unreadable row while preserving its acknowledgement and retry state.
+        for (var limit = maxCount.Value; ; limit = (int)Math.Min(int.MaxValue, limit * 2L))
         {
-            reminders.Add(ReadReminderFromReader(reader));
+            await using var command = connection.CreateCommand();
+            command.CommandText = _dialect.GetTimedOutAckRemindersSql(_settings.SchemaName, _settings.TableName, limit, _hasRetryPolicyColumn);
+            command.CommandTimeout = (int)_settings.CommandTimeout.TotalSeconds;
+            _dialect.AddParameter(command, "@Now", TruncateToMicroseconds(now));
+
+            var rows = 0;
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                rows++;
+                if (!seen.Add(ReadKeyFromReader(reader)))
+                    continue;
+                try
+                {
+                    reminders.Add(ReadReminderFromReader(reader));
+                    if (reminders.Count == maxCount.Value)
+                        break;
+                }
+                catch (UnreadablePayloadException ex)
+                {
+                    firstSkipped ??= ex;
+                }
+            }
+
+            if (reminders.Count == maxCount.Value || rows < limit || limit == int.MaxValue)
+                break;
         }
+
+        if (firstSkipped is not null)
+            _log.Error(firstSkipped, "Skipped [{0}] timed-out reminder occurrence(s) with unreadable payloads.", seen.Count - reminders.Count);
 
         return reminders;
     }

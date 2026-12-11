@@ -31,7 +31,7 @@ public readonly struct MessageOrChunk<T> : IEquatable<MessageOrChunk<T>>
 
     public ChunkedMessage? Chunk { get; }
 
-    public bool IsMessage => Message != null;
+    public bool IsMessage => !Chunk.HasValue && Message != null;
 
     public static implicit operator MessageOrChunk<T>(T message)
     {

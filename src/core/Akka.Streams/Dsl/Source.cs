@@ -608,8 +608,10 @@ namespace Akka.Streams.Dsl
         /// <returns>A source that repeatedly emits the enumerator's elements and materializes to <see cref="NotUsed"/>.</returns>
         public static Source<T, NotUsed> Cycle<T>(Func<IEnumerator<T>> enumeratorFactory)
         {
-            var continualEnumerator = new ContinuallyEnumerable<T>(enumeratorFactory).GetEnumerator();
-            return FromEnumerator(() => continualEnumerator).WithAttributes(DefaultAttributes.CycledSource);
+#nullable enable
+            return FromEnumerator(() => new ContinuallyEnumerable<T>.ContinuallyEnumerator(enumeratorFactory))
+                .WithAttributes(DefaultAttributes.CycledSource);
+#nullable restore
         }
 
         /// <summary>

@@ -48,65 +48,6 @@ ON scheduled_reminders (completed_at_utc)
 WHERE is_completed = 1;
 ";
 
-    private const string MigrationSql = @"
-ALTER TABLE scheduled_reminders RENAME TO scheduled_reminders_v05x;
-
-CREATE TABLE IF NOT EXISTS scheduled_reminders (
-    shard_region_name TEXT NOT NULL,
-    entity_id TEXT NOT NULL,
-    reminder_key TEXT NOT NULL,
-    when_utc TEXT NOT NULL,
-    due_time_utc TEXT NOT NULL,
-    repeat_interval_ticks INTEGER NULL,
-    serializer_id INTEGER NOT NULL,
-    manifest TEXT NULL,
-    payload BLOB NOT NULL,
-    attempt_count INTEGER NOT NULL DEFAULT 0,
-    last_failure_reason TEXT NULL,
-    max_delivery_window_ticks INTEGER NULL,
-    delivery_deadline_utc TEXT NULL,
-    is_completed INTEGER NOT NULL DEFAULT 0,
-    completed_at_utc TEXT NULL,
-    completion_status TEXT NOT NULL DEFAULT 'Pending',
-    delivered_at_utc TEXT NULL,
-    ack_deadline_utc TEXT NULL,
-    PRIMARY KEY (shard_region_name, entity_id, reminder_key, due_time_utc)
-);
-
-INSERT INTO scheduled_reminders (
-    shard_region_name, entity_id, reminder_key,
-    when_utc, due_time_utc, repeat_interval_ticks,
-    serializer_id, manifest, payload,
-    attempt_count, last_failure_reason,
-    max_delivery_window_ticks, delivery_deadline_utc,
-    is_completed, completed_at_utc, completion_status,
-    delivered_at_utc, ack_deadline_utc
-)
-SELECT
-    shard_region_name, entity_id, reminder_key,
-    when_utc, when_utc AS due_time_utc, repeat_interval_ticks,
-    serializer_id, manifest, payload,
-    attempt_count, last_failure_reason,
-    NULL, NULL,
-    is_completed, completed_at_utc, completion_status,
-    NULL, NULL
-FROM scheduled_reminders_v05x;
-
-DROP TABLE scheduled_reminders_v05x;
-
-CREATE INDEX IF NOT EXISTS ix_scheduled_reminders_due_reminders
-ON scheduled_reminders (when_utc, shard_region_name, entity_id)
-WHERE is_completed = 0 AND completion_status = 'Pending';
-
-CREATE INDEX IF NOT EXISTS ix_scheduled_reminders_cleanup
-ON scheduled_reminders (completed_at_utc)
-WHERE is_completed = 1;
-
-CREATE INDEX IF NOT EXISTS ix_scheduled_reminders_awaiting_ack
-ON scheduled_reminders (ack_deadline_utc)
-WHERE completion_status = 'AwaitingAck' AND is_completed = 0;
-";
-
     private const string SeedDataSql = @"
 INSERT INTO scheduled_reminders
     (shard_region_name, entity_id, reminder_key, when_utc, repeat_interval_ticks,
@@ -128,10 +69,11 @@ VALUES
         // Insert seed data
         await ExecuteSqlAsync(connStr, SeedDataSql);
 
-        // Run migration
-        await ExecuteSqlAsync(connStr, MigrationSql);
-
+        // Run the provider migration before upgrading retry policies.
         using var migrationTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var migrationSql = await File.ReadAllTextAsync(
+            Path.Combine(AppContext.BaseDirectory, "AckMigrations", "Sqlite.sql"), migrationTimeout.Token);
+        await ExecuteSqlAsync(connStr, migrationSql, migrationTimeout.Token);
         var policySql = await File.ReadAllTextAsync(
             Path.Combine(AppContext.BaseDirectory, "RetryPolicyMigrations", "sqlite.sql"), migrationTimeout.Token);
         await ExecuteSqlAsync(connStr, policySql, migrationTimeout.Token);

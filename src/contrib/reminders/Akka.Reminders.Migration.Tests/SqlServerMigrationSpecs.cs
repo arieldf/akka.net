@@ -61,113 +61,6 @@ BEGIN
 END
 ";
 
-    private const string MigrationSql = @"
-DECLARE @SchemaName NVARCHAR(255) = 'reminders';
-DECLARE @TableName  NVARCHAR(255) = 'scheduled_reminders';
-DECLARE @FullTableName NVARCHAR(500) = '[' + @SchemaName + '].[' + @TableName + ']';
-
-IF NOT EXISTS (
-    SELECT 1 FROM sys.columns c
-    JOIN sys.tables  t ON c.object_id = t.object_id
-    JOIN sys.schemas s ON t.schema_id = s.schema_id
-    WHERE s.name = @SchemaName AND t.name = @TableName AND c.name = 'DueTimeUtc'
-)
-BEGIN
-    EXEC('ALTER TABLE ' + @FullTableName + ' ADD DueTimeUtc DATETIME2 NULL');
-END
-
-IF NOT EXISTS (
-    SELECT 1 FROM sys.columns c
-    JOIN sys.tables  t ON c.object_id = t.object_id
-    JOIN sys.schemas s ON t.schema_id = s.schema_id
-    WHERE s.name = @SchemaName AND t.name = @TableName AND c.name = 'MaxDeliveryWindowTicks'
-)
-BEGIN
-    EXEC('ALTER TABLE ' + @FullTableName + ' ADD MaxDeliveryWindowTicks BIGINT NULL');
-END
-
-IF NOT EXISTS (
-    SELECT 1 FROM sys.columns c
-    JOIN sys.tables  t ON c.object_id = t.object_id
-    JOIN sys.schemas s ON t.schema_id = s.schema_id
-    WHERE s.name = @SchemaName AND t.name = @TableName AND c.name = 'DeliveryDeadlineUtc'
-)
-BEGIN
-    EXEC('ALTER TABLE ' + @FullTableName + ' ADD DeliveryDeadlineUtc DATETIME2 NULL');
-END
-
-IF NOT EXISTS (
-    SELECT 1 FROM sys.columns c
-    JOIN sys.tables  t ON c.object_id = t.object_id
-    JOIN sys.schemas s ON t.schema_id = s.schema_id
-    WHERE s.name = @SchemaName AND t.name = @TableName AND c.name = 'DeliveredAtUtc'
-)
-BEGIN
-    EXEC('ALTER TABLE ' + @FullTableName + ' ADD DeliveredAtUtc DATETIME2 NULL');
-END
-
-IF NOT EXISTS (
-    SELECT 1 FROM sys.columns c
-    JOIN sys.tables  t ON c.object_id = t.object_id
-    JOIN sys.schemas s ON t.schema_id = s.schema_id
-    WHERE s.name = @SchemaName AND t.name = @TableName AND c.name = 'AckDeadlineUtc'
-)
-BEGIN
-    EXEC('ALTER TABLE ' + @FullTableName + ' ADD AckDeadlineUtc DATETIME2 NULL');
-END
-
-EXEC('UPDATE ' + @FullTableName + ' SET DueTimeUtc = WhenUtc WHERE DueTimeUtc IS NULL');
-EXEC('ALTER TABLE ' + @FullTableName + ' ALTER COLUMN DueTimeUtc DATETIME2 NOT NULL');
-
-DECLARE @PKName NVARCHAR(500) = 'PK_' + @TableName;
-
-IF EXISTS (
-    SELECT 1 FROM sys.key_constraints kc
-    JOIN sys.tables  t ON kc.parent_object_id = t.object_id
-    JOIN sys.schemas s ON t.schema_id = s.schema_id
-    WHERE s.name = @SchemaName AND t.name = @TableName AND kc.name = @PKName AND kc.type = 'PK'
-)
-BEGIN
-    EXEC('ALTER TABLE ' + @FullTableName + ' DROP CONSTRAINT ' + @PKName);
-END
-
-EXEC('ALTER TABLE ' + @FullTableName + ' ADD CONSTRAINT ' + @PKName + ' PRIMARY KEY (ShardRegionName, EntityId, ReminderKey, DueTimeUtc)');
-
-DECLARE @DueIndexName NVARCHAR(500) = 'IX_' + @TableName + '_DueReminders';
-
-IF EXISTS (
-    SELECT 1 FROM sys.indexes i
-    JOIN sys.tables  t ON i.object_id = t.object_id
-    JOIN sys.schemas s ON t.schema_id = s.schema_id
-    WHERE s.name = @SchemaName AND t.name = @TableName AND i.name = @DueIndexName
-)
-BEGIN
-    EXEC('DROP INDEX ' + @DueIndexName + ' ON ' + @FullTableName);
-END
-
-DECLARE @CreateDueIndexSql NVARCHAR(MAX) =
-    'CREATE INDEX ' + @DueIndexName +
-    ' ON ' + @FullTableName + ' (WhenUtc, ShardRegionName, EntityId)' +
-    ' WHERE IsCompleted = 0 AND CompletionStatus = ''Pending'';';
-EXEC(@CreateDueIndexSql);
-
-DECLARE @AckIndexName NVARCHAR(500) = 'IX_' + @TableName + '_AwaitingAck';
-
-IF NOT EXISTS (
-    SELECT 1 FROM sys.indexes i
-    JOIN sys.tables  t ON i.object_id = t.object_id
-    JOIN sys.schemas s ON t.schema_id = s.schema_id
-    WHERE s.name = @SchemaName AND t.name = @TableName AND i.name = @AckIndexName
-)
-BEGIN
-    DECLARE @CreateAckIndexSql NVARCHAR(MAX) =
-        'CREATE INDEX ' + @AckIndexName +
-        ' ON ' + @FullTableName + ' (AckDeadlineUtc)' +
-        ' WHERE CompletionStatus = ''AwaitingAck'' AND IsCompleted = 0;';
-    EXEC(@CreateAckIndexSql);
-END
-";
-
     private const string SeedDataSql = @"
 INSERT INTO [reminders].[scheduled_reminders]
     (ShardRegionName, EntityId, ReminderKey, WhenUtc, RepeatIntervalTicks,
@@ -193,10 +86,11 @@ VALUES
         // Insert seed data
         await ExecuteSqlAsync(connStr, SeedDataSql);
 
-        // Run migration
-        await ExecuteSqlAsync(connStr, MigrationSql);
-
+        // Run the provider migration before upgrading retry policies.
         using var migrationTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var migrationSql = await File.ReadAllTextAsync(
+            Path.Combine(AppContext.BaseDirectory, "AckMigrations", "SqlServer.sql"), migrationTimeout.Token);
+        await ExecuteSqlAsync(connStr, migrationSql, migrationTimeout.Token);
         var policySql = await File.ReadAllTextAsync(
             Path.Combine(AppContext.BaseDirectory, "RetryPolicyMigrations", "sql-server.sql"), migrationTimeout.Token);
         await ExecuteSqlAsync(connStr, policySql, migrationTimeout.Token);

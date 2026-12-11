@@ -33,6 +33,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="..\Akka.Reminders.PostgreSql\Scripts\Migrations\V0_6_0__add_ack_columns.sql"
+          Link="AckMigrations\PostgreSql.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Akka.Reminders.SqlServer\Scripts\Migrations\V0_6_0__add_ack_columns.sql"
+          Link="AckMigrations\SqlServer.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Akka.Reminders.Sqlite\Scripts\Migrations\V0_6_0__add_ack_columns.sql"
+          Link="AckMigrations\Sqlite.sql" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\docs\migrations\retry-policy\*.sql"
           Link="RetryPolicyMigrations\%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" />

@@ -1,0 +1,13 @@
+run,class,method,params,mean_ns,median_ns,bytes_per_op,bdn_sample_means_ns
+distributed-results,CounterWrites,Current,ContributingNodes=1,502.7,498.2,880,498.20 497.74 442.56 548.46 491.48 537.01 503.47
+distributed-results,CounterWrites,Candidate,ContributingNodes=1,309.96,301.84,576,330.64 301.84 321.72 317.85 301.73 300.57 295.39
+distributed-results,CounterWrites,Current,ContributingNodes=16,1864.12,1808.91,1072,1771.05 1785.37 1930.91 1937.33 1738.63 1808.91 2076.65
+distributed-results,CounterWrites,Candidate,ContributingNodes=16,495.9,495.8,768,494.91 488.28 493.56 501.40 496.69 500.56
+distributed-results,CounterWrites,Current,ContributingNodes=128,10961.15,11065.84,1264,10175.58 10164.47 11065.84 11626.10 10894.13 11196.12 11605.80
+distributed-results,CounterWrites,Candidate,ContributingNodes=128,618.21,610.98,960,646.75 655.17 610.98 603.58 612.35 599.19 599.46
+distributed-results,MetricUpdates,Current,MetricCount=6,5501.65,5509.06,4264,5579.54 5628.60 5425.31 5509.06 5581.53 5296.99 5490.53
+distributed-results,MetricUpdates,Candidate,MetricCount=6,2432.89,2458.99,2128,2458.99 2191.91 2335.29 2255.28 2504.58 2620.71 2663.48
+distributed-results,MetricUpdates,Current,MetricCount=32,79987.04,78714.27,17852,77514.45 77394.58 78657.61 78770.93 84763.84 82820.84
+distributed-results,MetricUpdates,Candidate,MetricCount=32,12168.05,11869.95,8241,12502.38 13769.06 12882.35 11869.95 11525.58 11437.35 11189.70
+distributed-results,MetricUpdates,Current,MetricCount=128,1043477.74,1061197.42,69553,1088026.08 1092212.43 1095947.93 1058883.25 1061197.42 951622.36 956454.69
+distributed-results,MetricUpdates,Candidate,MetricCount=128,57793.96,57359.88,32291,60177.50 61451.91 56330.93 56859.03 52353.25 57359.88 60025.23

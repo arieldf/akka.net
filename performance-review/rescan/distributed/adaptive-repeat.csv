@@ -1,0 +1,9 @@
+run,class,method,params,mean_ns,median_ns,bytes_per_op,bdn_sample_means_ns
+adaptive-repeat,AdaptiveSelections,Current,RouteeCount=4&ReplaceEachCall=False,21747.51,21790.29,8480,21612.73 21790.29 23376.29 19786.04 19388.61 22069.54 24209.10
+adaptive-repeat,AdaptiveSelections,Candidate,RouteeCount=4&ReplaceEachCall=False,45.79,45.93,0,48.79 47.46 48.28 45.93 40.64 44.84 44.59
+adaptive-repeat,AdaptiveSelections,Current,RouteeCount=4&ReplaceEachCall=True,10030.46,9907.93,8480,9651.54 9907.93 10392.28 10651.48 10327.25 9642.59 9640.17
+adaptive-repeat,AdaptiveSelections,Candidate,RouteeCount=4&ReplaceEachCall=True,9849.48,9969.47,8368,10161.56 9566.37 9687.82 10006.34 9969.47 9426.78 10127.99
+adaptive-repeat,AdaptiveSelections,Current,RouteeCount=64&ReplaceEachCall=False,12214.21,12170.25,10160,12251.39 12144.20 12468.53 12330.43 12170.25 12049.79 12084.88
+adaptive-repeat,AdaptiveSelections,Candidate,RouteeCount=64&ReplaceEachCall=False,101.12,101.36,0,99.99 102.98 100.33 99.64 101.95 101.58 101.36
+adaptive-repeat,AdaptiveSelections,Current,RouteeCount=64&ReplaceEachCall=True,12948.53,12731.14,10160,12447.10 12466.25 12613.29 13756.61 13349.34 13276.00 12731.14
+adaptive-repeat,AdaptiveSelections,Candidate,RouteeCount=64&ReplaceEachCall=True,12456.67,12514.05,9088,12323.43 12795.95 12567.60 12396.98 11913.40 12514.05 12685.30

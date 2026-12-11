@@ -1,0 +1,172 @@
+project,pass,project_role
+src/aot/Akka.AOT.App/Akka.AOT.App.csproj,"Streams, hosting and tooling",AOT validation
+src/aot/Akka.Hosting.AOT.App/Akka.Hosting.AOT.App.csproj,"Streams, hosting and tooling",AOT validation
+src/aot/Akka.Persistence.AOT.App/Akka.Persistence.AOT.App.csproj,"Streams, hosting and tooling",AOT validation
+src/aot/Akka.Persistence.Embedded.AOT.App/Akka.Persistence.Embedded.AOT.App.csproj,"Streams, hosting and tooling",AOT validation
+src/benchmark/Akka.Benchmarks/Akka.Benchmarks.csproj,"Streams, hosting and tooling",measurement tooling
+src/benchmark/Akka.Cluster.Benchmarks/Akka.Cluster.Benchmarks.csproj,"Streams, hosting and tooling",measurement tooling
+src/benchmark/Akka.Cluster.Cpu.Benchmark/Akka.Cluster.Cpu.Benchmark.csproj,"Streams, hosting and tooling",measurement tooling
+src/benchmark/PingPong/PingPong.csproj,"Streams, hosting and tooling",measurement tooling
+src/benchmark/RemotePingPong.Tests/RemotePingPong.Tests.csproj,"Streams, hosting and tooling",measurement tooling
+src/benchmark/RemotePingPong/RemotePingPong.csproj,"Streams, hosting and tooling",measurement tooling
+src/benchmark/SerializationBenchmarks/SerializationBenchmarks.csproj,"Streams, hosting and tooling",measurement tooling
+src/benchmark/SpawnBenchmark/SpawnBenchmark.csproj,"Streams, hosting and tooling",measurement tooling
+src/contrib/cluster/Akka.Cluster.Metrics.Tests.MultiNode/Akka.Cluster.Metrics.Tests.MultiNode.csproj,Distributed runtime and serialization,test or fixture
+src/contrib/cluster/Akka.Cluster.Metrics.Tests/Akka.Cluster.Metrics.Tests.csproj,Distributed runtime and serialization,test or fixture
+src/contrib/cluster/Akka.Cluster.Metrics/Akka.Cluster.Metrics.csproj,Distributed runtime and serialization,library
+src/contrib/cluster/Akka.Cluster.Sharding.Tests.MultiNode/Akka.Cluster.Sharding.Tests.MultiNode.csproj,Distributed runtime and serialization,test or fixture
+src/contrib/cluster/Akka.Cluster.Sharding.Tests/Akka.Cluster.Sharding.Tests.csproj,Distributed runtime and serialization,test or fixture
+src/contrib/cluster/Akka.Cluster.Sharding/Akka.Cluster.Sharding.csproj,Distributed runtime and serialization,library
+src/contrib/cluster/Akka.Cluster.Tools.Tests.MultiNode/Akka.Cluster.Tools.Tests.MultiNode.csproj,Distributed runtime and serialization,test or fixture
+src/contrib/cluster/Akka.Cluster.Tools.Tests/Akka.Cluster.Tools.Tests.csproj,Distributed runtime and serialization,test or fixture
+src/contrib/cluster/Akka.Cluster.Tools/Akka.Cluster.Tools.csproj,Distributed runtime and serialization,library
+src/contrib/cluster/Akka.DistributedData.LightningDB/Akka.DistributedData.LightningDB.csproj,Distributed runtime and serialization,library
+src/contrib/cluster/Akka.DistributedData.TestMessages/Akka.DistributedData.TestMessages.csproj,Distributed runtime and serialization,test or fixture
+src/contrib/cluster/Akka.DistributedData.Tests.MultiNode/Akka.DistributedData.Tests.MultiNode.csproj,Distributed runtime and serialization,test or fixture
+src/contrib/cluster/Akka.DistributedData.Tests/Akka.DistributedData.Tests.csproj,Distributed runtime and serialization,test or fixture
+src/contrib/cluster/Akka.DistributedData.Tests/Fixtures/lmdb-1.5.76/generator/GoldenGenerator.csproj,Distributed runtime and serialization,test or fixture
+src/contrib/cluster/Akka.DistributedData/Akka.DistributedData.csproj,Distributed runtime and serialization,library
+src/contrib/dependencyinjection/Akka.DependencyInjection.Tests/Akka.DependencyInjection.Tests.csproj,"Streams, hosting and tooling",test or fixture
+src/contrib/dependencyinjection/Akka.DependencyInjection/Akka.DependencyInjection.csproj,"Streams, hosting and tooling",library
+src/contrib/hosting/Akka.Cluster.Hosting.Tests/Akka.Cluster.Hosting.Tests.csproj,"Streams, hosting and tooling",test or fixture
+src/contrib/hosting/Akka.Cluster.Hosting/Akka.Cluster.Hosting.csproj,"Streams, hosting and tooling",library
+src/contrib/hosting/Akka.Hosting.InvariantGlobalization.Tests/Akka.Hosting.InvariantGlobalization.Tests.csproj,"Streams, hosting and tooling",test or fixture
+src/contrib/hosting/Akka.Hosting.TestKit.Tests/Akka.Hosting.TestKit.Tests.csproj,"Streams, hosting and tooling",test or fixture
+src/contrib/hosting/Akka.Hosting.TestKit.Xunit2.Tests/Akka.Hosting.TestKit.Xunit2.Tests.csproj,"Streams, hosting and tooling",test or fixture
+src/contrib/hosting/Akka.Hosting.TestKit.Xunit2/Akka.Hosting.TestKit.Xunit2.csproj,"Streams, hosting and tooling",test infrastructure
+src/contrib/hosting/Akka.Hosting.TestKit/Akka.Hosting.TestKit.csproj,"Streams, hosting and tooling",test infrastructure
+src/contrib/hosting/Akka.Hosting.Tests/Akka.Hosting.Tests.csproj,"Streams, hosting and tooling",test or fixture
+src/contrib/hosting/Akka.Hosting/Akka.Hosting.csproj,"Streams, hosting and tooling",library
+src/contrib/hosting/Akka.Persistence.Embedded.Hosting.Tests/Akka.Persistence.Embedded.Hosting.Tests.csproj,"Streams, hosting and tooling",test or fixture
+src/contrib/hosting/Akka.Persistence.Embedded.Hosting/Akka.Persistence.Embedded.Hosting.csproj,"Streams, hosting and tooling",library
+src/contrib/hosting/Akka.Persistence.Hosting.Tests/Akka.Persistence.Hosting.Tests.csproj,"Streams, hosting and tooling",test or fixture
+src/contrib/hosting/Akka.Persistence.Hosting/Akka.Persistence.Hosting.csproj,"Streams, hosting and tooling",library
+src/contrib/hosting/Akka.Remote.Hosting.Tests/Akka.Remote.Hosting.Tests.csproj,"Streams, hosting and tooling",test or fixture
+src/contrib/hosting/Akka.Remote.Hosting/Akka.Remote.Hosting.csproj,"Streams, hosting and tooling",library
+src/contrib/persistence/Akka.Persistence.Embedded.Tests/Akka.Persistence.Embedded.Tests.csproj,Persistence and reminders,test or fixture
+src/contrib/persistence/Akka.Persistence.Embedded/Akka.Persistence.Embedded.csproj,Persistence and reminders,library
+src/contrib/persistence/Akka.Persistence.Query.InMemory.Tests/Akka.Persistence.Query.InMemory.Tests.csproj,Persistence and reminders,test or fixture
+src/contrib/persistence/Akka.Persistence.Query.InMemory/Akka.Persistence.Query.InMemory.csproj,Persistence and reminders,library
+src/contrib/reminders/Akka.Reminders.Benchmarks/Akka.Reminders.Benchmarks.csproj,Persistence and reminders,measurement tooling
+src/contrib/reminders/Akka.Reminders.Migration.Tests/Akka.Reminders.Migration.Tests.csproj,Persistence and reminders,test or fixture
+src/contrib/reminders/Akka.Reminders.PostgreSql/Akka.Reminders.PostgreSql.csproj,Persistence and reminders,library
+src/contrib/reminders/Akka.Reminders.Sql/Akka.Reminders.Sql.csproj,Persistence and reminders,library
+src/contrib/reminders/Akka.Reminders.SqlServer/Akka.Reminders.SqlServer.csproj,Persistence and reminders,library
+src/contrib/reminders/Akka.Reminders.Sqlite/Akka.Reminders.Sqlite.csproj,Persistence and reminders,library
+src/contrib/reminders/Akka.Reminders.Tests/Akka.Reminders.Tests.csproj,Persistence and reminders,test or fixture
+src/contrib/reminders/Akka.Reminders.Tests/Fixtures/golden-1.5.73/generator/GoldenGenerator.csproj,Persistence and reminders,test or fixture
+src/contrib/reminders/Akka.Reminders/Akka.Reminders.csproj,Persistence and reminders,library
+src/contrib/reminders/aot/Akka.Reminders.AOT.App/Akka.Reminders.AOT.App.csproj,Persistence and reminders,AOT validation
+src/contrib/serializers/Akka.Serialization.Hyperion.Tests/Akka.Serialization.Hyperion.Tests.csproj,Distributed runtime and serialization,test or fixture
+src/contrib/serializers/Akka.Serialization.Hyperion/Akka.Serialization.Hyperion.csproj,Distributed runtime and serialization,library
+src/contrib/serializers/Akka.Serialization.TestKit/Akka.Serialization.TestKit.csproj,Distributed runtime and serialization,test infrastructure
+src/contrib/testkits/Akka.TestKit.Xunit.Tests/Akka.TestKit.Xunit.Tests.csproj,Actor runtime and core services,test or fixture
+src/contrib/testkits/Akka.TestKit.Xunit/Akka.TestKit.Xunit.csproj,Actor runtime and core services,test infrastructure
+src/contrib/testkits/Akka.TestKit.Xunit2.Tests/Akka.TestKit.Xunit2.Tests.csproj,Actor runtime and core services,test or fixture
+src/contrib/testkits/Akka.TestKit.Xunit2/Akka.TestKit.Xunit2.csproj,Actor runtime and core services,test infrastructure
+src/core/Akka.API.Tests/Akka.API.Tests.csproj,"Streams, hosting and tooling",test or fixture
+src/core/Akka.Cluster.TestKit.Xunit2/Akka.Cluster.TestKit.Xunit2.csproj,Distributed runtime and serialization,test infrastructure
+src/core/Akka.Cluster.TestKit/Akka.Cluster.TestKit.csproj,Distributed runtime and serialization,test infrastructure
+src/core/Akka.Cluster.Tests.MultiNode/Akka.Cluster.Tests.MultiNode.csproj,Distributed runtime and serialization,test or fixture
+src/core/Akka.Cluster.Tests.Performance/Akka.Cluster.Tests.Performance.csproj,Distributed runtime and serialization,measurement tooling
+src/core/Akka.Cluster.Tests/Akka.Cluster.Tests.csproj,Distributed runtime and serialization,test or fixture
+src/core/Akka.Cluster/Akka.Cluster.csproj,Distributed runtime and serialization,library
+src/core/Akka.Coordination.Tests/Akka.Coordination.Tests.csproj,Actor runtime and core services,test or fixture
+src/core/Akka.Coordination/Akka.Coordination.csproj,Actor runtime and core services,library
+src/core/Akka.Discovery.Tests/Akka.Discovery.Tests.csproj,Actor runtime and core services,test or fixture
+src/core/Akka.Discovery/Akka.Discovery.csproj,Actor runtime and core services,library
+src/core/Akka.Docs.Tests/Akka.Docs.Tests.csproj,"Streams, hosting and tooling",test or fixture
+src/core/Akka.Docs.Tutorials/Akka.Docs.Tutorials.csproj,"Streams, hosting and tooling",example or tutorial
+src/core/Akka.FSharp.Tests/Akka.FSharp.Tests.fsproj,Actor runtime and core services,test or fixture
+src/core/Akka.FSharp/Akka.FSharp.fsproj,Actor runtime and core services,library
+src/core/Akka.MultiNode.RemoteHost/Akka.MultiNode.RemoteHost.csproj,"Streams, hosting and tooling",test infrastructure
+src/core/Akka.MultiNode.SampleMultiNodeTests.Xunit2/Akka.MultiNode.SampleMultiNodeTests.Xunit2.csproj,"Streams, hosting and tooling",example or tutorial
+src/core/Akka.MultiNode.SampleMultiNodeTests/Akka.MultiNode.SampleMultiNodeTests.csproj,"Streams, hosting and tooling",example or tutorial
+src/core/Akka.MultiNode.TestAdapter.Tests/Akka.MultiNode.TestAdapter.Tests.csproj,"Streams, hosting and tooling",test or fixture
+src/core/Akka.MultiNode.TestAdapter.Xunit2.Tests/Akka.MultiNode.TestAdapter.Xunit2.Tests.csproj,"Streams, hosting and tooling",test or fixture
+src/core/Akka.MultiNode.TestAdapter.Xunit2/Akka.MultiNode.TestAdapter.Xunit2.csproj,"Streams, hosting and tooling",test infrastructure
+src/core/Akka.MultiNode.TestAdapter/Akka.MultiNode.TestAdapter.csproj,"Streams, hosting and tooling",test infrastructure
+src/core/Akka.Persistence.FSharp/Akka.Persistence.FSharp.fsproj,Persistence and reminders,library
+src/core/Akka.Persistence.Query.Tests/Akka.Persistence.Query.Tests.csproj,Persistence and reminders,test or fixture
+src/core/Akka.Persistence.Query/Akka.Persistence.Query.csproj,Persistence and reminders,library
+src/core/Akka.Persistence.TCK.Tests/Akka.Persistence.TCK.Tests.csproj,Persistence and reminders,test or fixture
+src/core/Akka.Persistence.TCK.Xunit2/Akka.Persistence.TCK.Xunit2.csproj,Persistence and reminders,test infrastructure
+src/core/Akka.Persistence.TCK/Akka.Persistence.TCK.csproj,Persistence and reminders,test infrastructure
+src/core/Akka.Persistence.TestKit.Tests/Akka.Persistence.TestKit.Tests.csproj,Persistence and reminders,test or fixture
+src/core/Akka.Persistence.TestKit.Xunit/Akka.Persistence.TestKit.Xunit.csproj,Persistence and reminders,test infrastructure
+src/core/Akka.Persistence.TestKit.Xunit2/Akka.Persistence.TestKit.Xunit2.csproj,Persistence and reminders,test infrastructure
+src/core/Akka.Persistence.TestKit/Akka.Persistence.TestKit.csproj,Persistence and reminders,test infrastructure
+src/core/Akka.Persistence.Tests/Akka.Persistence.Tests.csproj,Persistence and reminders,test or fixture
+src/core/Akka.Persistence/Akka.Persistence.csproj,Persistence and reminders,library
+src/core/Akka.Remote.TestKit.Tests/Akka.Remote.TestKit.Tests.csproj,Distributed runtime and serialization,test or fixture
+src/core/Akka.Remote.TestKit.Xunit2/Akka.Remote.TestKit.Xunit2.csproj,Distributed runtime and serialization,test infrastructure
+src/core/Akka.Remote.TestKit/Akka.Remote.TestKit.csproj,Distributed runtime and serialization,test infrastructure
+src/core/Akka.Remote.Tests.MultiNode/Akka.Remote.Tests.MultiNode.csproj,Distributed runtime and serialization,test or fixture
+src/core/Akka.Remote.Tests.Performance/Akka.Remote.Tests.Performance.csproj,Distributed runtime and serialization,measurement tooling
+src/core/Akka.Remote.Tests/Akka.Remote.Tests.csproj,Distributed runtime and serialization,test or fixture
+src/core/Akka.Remote/Akka.Remote.csproj,Distributed runtime and serialization,library
+src/core/Akka.Serialization.V2.FSharp.TestTypes/Akka.Serialization.V2.FSharp.TestTypes.fsproj,Distributed runtime and serialization,test or fixture
+src/core/Akka.Serialization.V2.Generators/Akka.Serialization.V2.Generators.csproj,Distributed runtime and serialization,library
+src/core/Akka.Serialization.V2.Tests/Akka.Serialization.V2.Tests.csproj,Distributed runtime and serialization,test or fixture
+src/core/Akka.Serialization.V2/Akka.Serialization.V2.csproj,Distributed runtime and serialization,library
+src/core/Akka.Streams.TestKit.Tests/Akka.Streams.TestKit.Tests.csproj,"Streams, hosting and tooling",test or fixture
+src/core/Akka.Streams.TestKit/Akka.Streams.TestKit.csproj,"Streams, hosting and tooling",test infrastructure
+src/core/Akka.Streams.Tests.Performance/Akka.Streams.Tests.Performance.csproj,"Streams, hosting and tooling",measurement tooling
+src/core/Akka.Streams.Tests.TCK/Akka.Streams.Tests.TCK.csproj,"Streams, hosting and tooling",test or fixture
+src/core/Akka.Streams.Tests/Akka.Streams.Tests.csproj,"Streams, hosting and tooling",test or fixture
+src/core/Akka.Streams/Akka.Streams.csproj,"Streams, hosting and tooling",library
+src/core/Akka.TestKit.Tests/Akka.TestKit.Tests.csproj,Actor runtime and core services,test or fixture
+src/core/Akka.TestKit/Akka.TestKit.csproj,Actor runtime and core services,test infrastructure
+src/core/Akka.Tests.Performance/Akka.Tests.Performance.csproj,Actor runtime and core services,measurement tooling
+src/core/Akka.Tests.Shared.Internals.Xunit3/Akka.Tests.Shared.Internals.Xunit3.csproj,Actor runtime and core services,test or fixture
+src/core/Akka.Tests.Shared.Internals/Akka.Tests.Shared.Internals.csproj,Actor runtime and core services,test or fixture
+src/core/Akka.Tests/Akka.Tests.csproj,Actor runtime and core services,test or fixture
+src/core/Akka/Akka.csproj,Actor runtime and core services,library
+src/examples/Akka.Persistence.Custom.Tests/Akka.Persistence.Custom.Tests.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/Akka.Persistence.Custom/Akka.Persistence.Custom.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/AppConfig/AppConfig.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/AspNetCore/Akka.AspNetCore/Akka.AspNetCore.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/AspNetCore/Samples.Akka.AspNetCore/Samples.Akka.AspNetCore.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/Chat/ChatClient/ChatClient.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/Chat/ChatMessages/ChatMessages.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/Chat/ChatServer/ChatServer.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/Cluster/ClusterSharding/ClusterSharding.Node/ClusterSharding.Node.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/Cluster/ClusterSharding/ShoppingCart/ShoppingCart.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/Cluster/ClusterTools/ClusterToolsExample.Node/ClusterToolsExample.Node.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/Cluster/ClusterTools/ClusterToolsExample.Seed/ClusterToolsExample.Seed.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/Cluster/ClusterTools/ClusterToolsExample.Shared/ClusterToolsExample.Shared.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/Cluster/DData/DDataStressTest/DDataStressTest.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/Cluster/Metrics/Samples.Cluster.AdaptiveGroup/Samples.Cluster.AdaptiveGroup.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/Cluster/Metrics/Samples.Cluster.Metrics.Common/Samples.Cluster.Metrics.Common.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/Cluster/Metrics/Samples.Cluster.Metrics/Samples.Cluster.Metrics.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/Cluster/PublishSubscribe/SampleDestination/SampleDestination.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/Cluster/PublishSubscribe/SamplePublishSubscribe/SampleSubscriber.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/Cluster/PublishSubscribe/SamplePublisher/SamplePublisher.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/Cluster/PublishSubscribe/SampleSender/SampleSender.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/Cluster/Roles/Samples.Cluster.Transformation/Samples.Cluster.Transformation.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/Cluster/Routing/Samples.Cluster.ConsistentHashRouting/Samples.Cluster.ConsistentHashRouting.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/Cluster/Samples.Cluster.Simple/Samples.Cluster.Simple.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/FSharp.Api/FSharp.Api.fsproj,"Streams, hosting and tooling",example or tutorial
+src/examples/FSharp.Deploy.Local/FSharp.Deploy.Local.fsproj,"Streams, hosting and tooling",example or tutorial
+src/examples/FSharp.Deploy.Remote/FSharp.Deploy.Remote.fsproj,"Streams, hosting and tooling",example or tutorial
+src/examples/FaultTolerance/FaultTolerance.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/HeadlessService/AkkaHeadlesssService/AkkaHeadlesssService.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/HelloAkka/HelloWorld/HelloWorld.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/HelloWorld/FSharp.HelloAkka/FSharp.HelloAkka.fsproj,"Streams, hosting and tooling",example or tutorial
+src/examples/HelloWorld/HelloAkka/HelloAkka.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/Hosting/Akka.Hosting.Asp.LoggingDemo/Akka.Hosting.Asp.LoggingDemo.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/Hosting/Akka.Hosting.LoggingDemo/Akka.Hosting.LoggingDemo.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/Hosting/Akka.Hosting.SimpleDemo/Akka.Hosting.SimpleDemo.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/PersistenceExample.FsApi/PersistenceExample.FsApi.fsproj,"Streams, hosting and tooling",example or tutorial
+src/examples/PersistenceExample/PersistenceExample.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/RemoteDeploy/Shared/Shared.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/RemoteDeploy/System1/System1.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/RemoteDeploy/System2/System2.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/Routing/Routing.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/Stocks/SymbolLookup/SymbolLookup.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/Streams/StreamsExamples/StreamsExamples.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/TcpEchoService.Server/TcpEchoService.Server.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/Testing/Xunit2/Akka.Remote.TestKit.Xunit2.Tests/Akka.Remote.TestKit.Xunit2.Tests.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/TimeServer/TimeClient/TimeClient.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/TimeServer/TimeServer/TimeServer.csproj,"Streams, hosting and tooling",example or tutorial
+src/examples/WindowsService/AkkaWindowsService/AkkaWindowsService.csproj,"Streams, hosting and tooling",example or tutorial

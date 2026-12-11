@@ -1,0 +1,4 @@
+SQLite 3.51.0, initial rows=100000, write batch=500
+current: database_bytes=29708288, median_batch_ms=3.633, samples_ms=3.626,3.566,3.631,4.103,3.857,3.329,3.633,4.483,3.983,4.914,3.414
+replacement: database_bytes=30121984, median_batch_ms=3.841, samples_ms=3.771,3.841,8.690,3.723,3.642,3.261,9.320,4.776,4.014,4.951,3.477
+additional: database_bytes=31883264, median_batch_ms=4.439, samples_ms=3.924,3.707,6.095,4.439,4.346,4.273,5.523,4.582,4.545,6.613,4.249

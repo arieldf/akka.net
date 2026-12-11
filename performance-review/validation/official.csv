@@ -1,0 +1,9 @@
+run,class,method,params,mean_ns,median_ns,bytes_per_op,bdn_sample_means_ns
+bdn-baseline,FramingBenchmarks,Delimiter_DecodeFalsePrefixes,MessageSize=64,2745.28,2764.42,153,2766.73 2764.42 2810.44 2689.07 2695.74
+bdn-baseline,FramingBenchmarks,Delimiter_DecodeFalsePrefixes,MessageSize=1024,35149.13,34459.78,153,36447.66 36593.01 34053.37 34459.78 34191.85
+bdn-baseline,StreamThroughputBenchmarks,Sliding_Overlapping_Windows_Throughput,,20780.74,20528.74,13077,20528.74 22101.63 21557.91 20500.43 19214.96
+bdn-baseline,StreamThroughputBenchmarks,Sink_Seq_Throughput,,672.27,695.25,669,712.93 786.66 695.25 613.49 553.01
+bdn-current,FramingBenchmarks,Delimiter_DecodeFalsePrefixes,MessageSize=64,810.35,785.1,153,910.75 851.53 772.29 732.06 785.10
+bdn-current,FramingBenchmarks,Delimiter_DecodeFalsePrefixes,MessageSize=1024,721.25,708.5,153,703.01 714.00 700.57 767.42
+bdn-current,StreamThroughputBenchmarks,Sliding_Overlapping_Windows_Throughput,,1715.51,1686.55,1071,1686.55 1850.93 1663.07 1755.21 1621.79
+bdn-current,StreamThroughputBenchmarks,Sink_Seq_Throughput,,273.88,271.29,51,288.96 273.27 269.32 263.97

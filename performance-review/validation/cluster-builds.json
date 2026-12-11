@@ -1,0 +1,19 @@
+{
+  "baseline": "33d9226f02982fad4faafcc9002b14b0ff406a9c",
+  "patched_files_sha256": {
+    "src/contrib/cluster/Akka.Cluster.Metrics/Routing/ClusterMetricsRouting.cs": "cb386fdf93aa76b39fd917e209856e82ffdbe337f3c8f2aef3b5f2b862a423ac",
+    "src/contrib/cluster/Akka.DistributedData/GCounter.cs": "7e92eb6c02ce5f360a0d6cb027d0741fdcb069f85e5ddaaf3b095eacfc5946fc"
+  },
+  "assemblies_sha256": {
+    "baseline": {
+      "Akka.Cluster.Benchmarks.dll": "3b5e5339bf29149d84e276f58e75d779462d2240e328a213ab26fddb9ec1724e",
+      "Akka.Cluster.Metrics.dll": "5025aa65d213e844bea042ef6035bfa55d2d7c03447fa793b6064b470280bae0",
+      "Akka.DistributedData.dll": "99d38caece3b978713bf188839b093d5e1e5bc3d2146e7bb14b71fa7107591ab"
+    },
+    "patched": {
+      "Akka.Cluster.Benchmarks.dll": "3b5e5339bf29149d84e276f58e75d779462d2240e328a213ab26fddb9ec1724e",
+      "Akka.Cluster.Metrics.dll": "67873b42088671ffd84d1cb597f85ee0633d9fc5938dc04cfb105906d5c7ea64",
+      "Akka.DistributedData.dll": "40bde15e53e90d2260c490c771c249a6751577f7a11e70e14c009e04bfac77a2"
+    }
+  }
+}

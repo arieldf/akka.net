@@ -1,0 +1,9 @@
+run,class,method,params,mean_ns,median_ns,bytes_per_op,bdn_sample_means_ns
+pair-1-baseline,AdaptiveRoutingBenchmarks,Deliver,RouteeCount=4,20249.9,19878.69,4448,23759.16 24984.22 25386.76 19878.69 15644.51 15650.94 16445.04
+pair-1-baseline,AdaptiveRoutingBenchmarks,Deliver,RouteeCount=64,13375.57,14678.61,6130,14807.99 14678.61 16309.15 16011.95 11762.80 10595.19 9463.27
+pair-1-patched,AdaptiveRoutingBenchmarks,Deliver,RouteeCount=4,637.05,647.44,0,691.72 647.44 669.82 645.11 746.47 549.59 509.20
+pair-1-patched,AdaptiveRoutingBenchmarks,Deliver,RouteeCount=64,563.71,553.59,0,538.79 527.10 516.37 553.59 566.40 636.28 607.45
+pair-2-patched,AdaptiveRoutingBenchmarks,Deliver,RouteeCount=4,492.42,497.82,0,467.63 503.94 495.75 473.42 499.21 509.17 497.82
+pair-2-patched,AdaptiveRoutingBenchmarks,Deliver,RouteeCount=64,510.93,521.34,0,521.34 522.00 536.23 555.82 489.38 477.41 474.30
+pair-2-baseline,AdaptiveRoutingBenchmarks,Deliver,RouteeCount=4,21110.3,18611.19,4448,33089.83 30420.84 19665.08 18611.19 18358.63 14662.94 12963.59
+pair-2-baseline,AdaptiveRoutingBenchmarks,Deliver,RouteeCount=64,13629.26,14629.39,6130,15451.33 15616.60 15513.49 14629.39 12011.64 11090.38 11092.00

@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>Akka.Cluster.Benchmarks</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/contrib/cluster/Akka.DistributedData/Akka.DistributedData.csproj" />
+    <ProjectReference Include="../../../src/contrib/cluster/Akka.Cluster.Metrics/Akka.Cluster.Metrics.csproj" />
+    <PackageReference Include="BenchmarkDotNet" Version="$(BenchmarkDotNetVersion)" />
+  </ItemGroup>
+  <Target Name="GenerateCandidateCounter" BeforeTargets="CoreCompile">
+    <Exec Command="python3 &quot;$(MSBuildProjectDirectory)/prepare-counter.py&quot; &quot;$(IntermediateOutputPath)CandidateGCounter.cs&quot;" />
+    <Exec Command="python3 &quot;$(MSBuildProjectDirectory)/prepare-routing.py&quot; &quot;$(IntermediateOutputPath)CandidateRouting.cs&quot;" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)CandidateGCounter.cs" />
+      <Compile Include="$(IntermediateOutputPath)CandidateRouting.cs" />
+    </ItemGroup>
+  </Target>
+</Project>

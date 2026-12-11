@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../src/contrib/persistence/Akka.Persistence.Query.InMemory/DeliveryBuffer.cs" Link="Source/DeliveryBuffer.cs" />
+    <Compile Include="../../../src/contrib/reminders/Akka.Reminders.Sqlite/Internal/ISqlDialect.cs" Link="Source/ISqlDialect.cs" />
+    <Compile Include="../../../src/contrib/reminders/Akka.Reminders.Sqlite/Internal/SqliteDialect.cs" Link="Source/SqliteDialect.cs" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="$(MicrosoftDataSqliteVersion)" />
+  </ItemGroup>
+</Project>

@@ -785,7 +785,9 @@ public sealed class GeneratedMessagePackSerializerSpec : IAsyncLifetime
         var message = new AdversarialNamesMessage(FieldCount: 3, EntryIndex: 9, Foo: "value", HasFoo: true,
             Reader: "archive", Payload: new byte[] { 1, 2 }, PayloadBytes: 2);
 
-        RoundTrip(message).Should().BeEquivalentTo(message);
+        var restored = RoundTrip(message);
+        Assert.Equal(message.Payload, restored.Payload);
+        Assert.Equal(message, restored with { Payload = message.Payload });
     }
 
     [Fact(DisplayName = "Generated serializer should round-trip a keyword-named property bound to a lowercase-keyword constructor parameter")]

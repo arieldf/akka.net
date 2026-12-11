@@ -77,7 +77,7 @@ namespace Akka.Streams.Implementation.IO
             {
                 if (Log.IsDebugEnabled)
                 {
-                    var endpoint = (IPEndPoint)_stage._endpoint;
+                    var endpoint = _stage._endpoint;
                     if (cause is SubscriptionWithCancelException.NonFailureCancellation)
                         Log.Debug("Unbinding from {0} because downstream cancelled stream", endpoint);
                     else
@@ -497,7 +497,7 @@ namespace Akka.Streams.Implementation.IO
                         if (cause is SubscriptionWithCancelException.NonFailureCancellation)
                         {
                             if(Log.IsDebugEnabled)
-                                Log.Debug("Closing connection from {0} because downstream cancelled stream without failure", (IPEndPoint)_remoteAddress);
+                                Log.Debug("Closing connection from {0} because downstream cancelled stream without failure", _remoteAddress);
                             if (IsClosed(_bytesIn))
                             {
                                 // A write that is still outstanding/buffered must be flushed
@@ -515,7 +515,7 @@ namespace Akka.Streams.Implementation.IO
                         else
                         {
                             if(Log.IsDebugEnabled)
-                                Log.Debug(cause, "Aborting connection from {0} because of downstream failure", (IPEndPoint)_remoteAddress);
+                                Log.Debug(cause, "Aborting connection from {0} because of downstream failure", _remoteAddress);
                             // Abort tears the connection down immediately; any buffered/in-flight
                             // write is intentionally dropped here (matches Pekko -- there is no
                             // flush-on-abort) same as onUpstreamFailure below.

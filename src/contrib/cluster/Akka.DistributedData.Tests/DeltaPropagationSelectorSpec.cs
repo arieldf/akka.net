@@ -5,6 +5,7 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+#nullable enable
 using System;
 using System.CodeDom;
 using System.Collections.Generic;
@@ -179,6 +180,33 @@ namespace Akka.DistributedData.Tests
                 .Add("A", new Delta(new DataEnvelope(delta3), 3L, 3L)));
             selector.CollectPropagations().Should().Equal(ImmutableDictionary.CreateRange(new[] { new KeyValuePair<Address, DeltaPropagation>(nodes[0], expected2), }));
             selector.CollectPropagations().Should().BeEmpty();
+        }
+
+        [Fact(DisplayName = "A no-op dictionary update followed by an edit should fall back to full-state gossip")]
+        public void Should_PreserveVersionRange_When_NoOpPrecedesDictionaryEdit()
+        {
+            var counters = PNCounterDictionary<string>.Empty.Increment(selfUniqueAddress, "a").ResetDelta();
+            var multi = ORMultiValueDictionary<string, int>.EmptyWithValueDeltas.AddItem(selfUniqueAddress, "a", 1).ResetDelta();
+            var unchanged = multi.ReplaceItem(selfUniqueAddress, "a", 1, 1);
+
+            Assert.Null(counters.Delta);
+            Assert.Null(unchanged.Delta);
+            Assert.Null(ORMultiValueDictionary<string, int>.Empty.Delta);
+            Check(counters, counters.Increment(selfUniqueAddress, "b"));
+            Check(unchanged, unchanged.AddItem(selfUniqueAddress, "a", 2));
+
+            void Check(IDeltaReplicatedData before, IDeltaReplicatedData after)
+            {
+                var selector = new TestSelector(selfUniqueAddress, [nodes[0]]);
+                selector.Update("A", before.Delta ?? DeltaPropagation.NoDeltaPlaceholder);
+                Assert.NotNull(after.Delta);
+                selector.Update("A", after.Delta);
+
+                var group = selector.CollectPropagations()[nodes[0]].Deltas["A"];
+                Assert.Same(DeltaPropagation.NoDeltaPlaceholder, group.DataEnvelope.Data);
+                Assert.Equal(1L, group.FromSeqNr);
+                Assert.Equal(2L, group.ToSeqNr);
+            }
         }
 
         [Fact]

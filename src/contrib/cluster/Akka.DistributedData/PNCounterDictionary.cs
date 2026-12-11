@@ -5,6 +5,7 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+#nullable enable warnings
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -273,7 +274,9 @@ namespace Akka.DistributedData
         }
 
         // TODO: optimize this so it doesn't allocate each time it's called
-        public ORDictionary<TKey, PNCounter>.IDeltaOperation Delta => new PNCounterDictionaryDelta(Underlying.Delta);
+        /// <summary>Returns the accumulated changes, or <c>null</c> if there are none.</summary>
+        public ORDictionary<TKey, PNCounter>.IDeltaOperation Delta =>
+            Underlying.Delta is { } delta ? new PNCounterDictionaryDelta(delta) : null;
 
         public PNCounterDictionary<TKey> MergeDelta(ORDictionary<TKey, PNCounter>.IDeltaOperation delta)
         {

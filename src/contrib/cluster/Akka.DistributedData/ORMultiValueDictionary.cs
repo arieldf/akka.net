@@ -5,6 +5,7 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+#nullable enable warnings
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -369,8 +370,9 @@ namespace Akka.DistributedData
             ORDictionary.IDeltaOperation IORMultiValueDictionaryDeltaOperation.Underlying => (ORDictionary.IDeltaOperation)Underlying;
         }
 
-        // TODO: optimize this so it doesn't allocate each time it's called
-        public ORDictionary<TKey, ORSet<TValue>>.IDeltaOperation Delta => new ORMultiValueDictionaryDelta(Underlying.Delta, _withValueDeltas);
+        /// <summary>Returns the accumulated changes, or <c>null</c> if there are none.</summary>
+        public ORDictionary<TKey, ORSet<TValue>>.IDeltaOperation Delta =>
+            Underlying.Delta is { } delta ? new ORMultiValueDictionaryDelta(delta, _withValueDeltas) : null;
 
         public ORMultiValueDictionary<TKey, TValue> MergeDelta(ORDictionary<TKey, ORSet<TValue>>.IDeltaOperation delta)
         {

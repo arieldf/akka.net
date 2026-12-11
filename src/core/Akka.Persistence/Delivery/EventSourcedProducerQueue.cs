@@ -273,9 +273,9 @@ internal sealed class EventSourcedProducerQueue<T> : UntypedPersistentActor, IWi
             case EventSourcedProducerQueue.CleanupTick _:
             {
                 var old = OldUnconfirmedToCleanup(State);
-                var stateWithoutPartialChunkedMessages = State.CleanUpPartialChunkedMessages();
+                var hasPartialChunks = !State.Equals(State.CleanUpPartialChunkedMessages());
                 _initialCleanupDone = true;
-                if (old.IsEmpty && State.Equals(stateWithoutPartialChunkedMessages))
+                if (old.IsEmpty && !hasPartialChunks)
                 {
                     Stash.UnstashAll();
                 }
@@ -283,11 +283,16 @@ internal sealed class EventSourcedProducerQueue<T> : UntypedPersistentActor, IWi
                 {
                     if (_log.IsDebugEnabled)
                         _log.Debug("Initial cleanup [{0}]", string.Join(", ", old));
-                    var e = new Cleanup(old);
 
-                    Persist(e, cleanup =>
+                    // Periodic cleanup always has qualifiers and may run between chunk stores.
+                    // Record a separate, empty cleanup for the recovery-time partial chunk boundary.
+                    var events = ImmutableList.CreateBuilder<Cleanup>();
+                    if (hasPartialChunks)
+                        events.Add(new Cleanup(ImmutableHashSet<string>.Empty));
+                    if (!old.IsEmpty)
+                        events.Add(new Cleanup(old));
+                    PersistAll(events.ToImmutable(), ApplyCleanup, () =>
                     {
-                        State = State.CleanUp(cleanup.ConfirmationQualifiers);
                         Stash.UnstashAll();
                         TakeSnapshotWhenReady();
                     });
@@ -322,13 +327,20 @@ internal sealed class EventSourcedProducerQueue<T> : UntypedPersistentActor, IWi
             }
             case Cleanup cleanup:
             {
-                State = State.CleanUp(cleanup.ConfirmationQualifiers);
+                ApplyCleanup(cleanup);
                 break;
             }
             default:
                 Unhandled(message);
                 break;
         }
+    }
+
+    private void ApplyCleanup(Cleanup cleanup)
+    {
+        State = cleanup.ConfirmationQualifiers.Count == 0
+            ? State.CleanUpPartialChunkedMessages()
+            : State.CleanUp(cleanup.ConfirmationQualifiers);
     }
 
     private void OnCleanupTick()

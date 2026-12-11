@@ -223,7 +223,7 @@ internal sealed class EventSourcedProducerQueue<T> : UntypedPersistentActor, IWi
                     Persist(new Confirmed(seqNr, confirmationQualifier, timestamp),
                         e =>
                         {
-                            State = State.AddConfirmed(e.SeqNr, e.Qualifier, e.Timestamp); 
+                            State = State.AddConfirmedInOrder(e.SeqNr, e.Qualifier, e.Timestamp);
                             TakeSnapshotWhenReady();
                         });
                 }
@@ -317,7 +317,7 @@ internal sealed class EventSourcedProducerQueue<T> : UntypedPersistentActor, IWi
             }
             case Confirmed confirmed:
             {
-                State = State.AddConfirmed(confirmed.SeqNr, confirmed.Qualifier, confirmed.Timestamp);
+                State = State.AddConfirmedInOrder(confirmed.SeqNr, confirmed.Qualifier, confirmed.Timestamp);
                 break;
             }
             case Cleanup cleanup:

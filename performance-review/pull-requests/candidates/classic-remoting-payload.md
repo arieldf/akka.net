@@ -1,0 +1,7 @@
+# Attach classic primitive-decoding evidence to upstream PR #8223
+
+**Existing PR.** The reviewed draft already removes the inbound protobuf payload copy in `MessageSerializer.Deserialize`. This packet gives the owner a focused benchmark and compatibility checks for that change. The measured prototype borrows the payload and UTF-8 manifest for the built-in primitive serializer. [Deserializer](../../../src/core/Akka.Remote/MessageSerializer.cs#L31) · [Existing PR #8223 diff](https://github.com/akkadotnet/akka.net/pull/8223/files)
+
+An already parsed 1 KiB string decoded in 532 versus 363 ns and allocated 3,216 versus 2,072 B. At 64 KiB the timing intervals overlapped, while allocation fell from 196,882 to 131,226 B. Run `dotnet run -c Release --project performance-review/distributed/Dist.csproj -- --filter '*ClassicPayload*'`. The fixture excludes socket transfer, envelope parsing and actor dispatch. [Fixture](../../distributed/README.md) · [Samples](../../distributed/samples.csv)
+
+Before contributing the evidence, rerun on the PR's current head with the same cases. Verify empty and non-empty manifests, primitive round-trips, and the existing byte-array or ownership contract for custom serializers. The Artery manifest and outbound protobuf changes are adjacent history. [Manifest work #9072](https://github.com/akkadotnet/akka.net/pull/9072) · [Outbound change #9123](https://github.com/akkadotnet/akka.net/pull/9123)

@@ -92,6 +92,25 @@ public static class DurableProducerQueue
             var newUnconfirmed = Unconfirmed.Where(c => !(c.SeqNr <= seqNr && c.ConfirmationQualifier == qualifier))
                 .ToImmutableList();
 
+            return Confirm(seqNr, qualifier, timestamp, newUnconfirmed);
+        }
+
+        // The event-sourced queue stores strictly increasing sequence numbers. State<T> can also
+        // be constructed directly, so keep the general AddConfirmed independent of this invariant.
+        internal State<T> AddConfirmedInOrder(long seqNr, string qualifier, long timestamp)
+        {
+            if (!Unconfirmed.IsEmpty)
+            {
+                var head = Unconfirmed[0];
+                if (head.SeqNr == seqNr && head.ConfirmationQualifier == qualifier)
+                    return Confirm(seqNr, qualifier, timestamp, Unconfirmed.RemoveAt(0));
+            }
+
+            return AddConfirmed(seqNr, qualifier, timestamp);
+        }
+
+        private State<T> Confirm(long seqNr, string qualifier, long timestamp, ImmutableList<MessageSent<T>> newUnconfirmed)
+        {
             return this with
             {
                 HighestConfirmedSeqNr = Math.Max(HighestConfirmedSeqNr, seqNr),

@@ -5,6 +5,7 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+#nullable enable
 using System;
 using System.Linq;
 using System.Text;
@@ -17,6 +18,44 @@ namespace Akka.Tests.Delivery;
 
 public class DurableProducerQueueSpecs
 {
+    [Fact(DisplayName = "Should_preserve_confirmation_semantics_When_draining_an_ordered_queue")]
+    public void Should_preserve_confirmation_semantics_When_draining_an_ordered_queue()
+    {
+        var state = State<string>.Empty;
+        for (var i = 1; i <= 100; i++)
+            state = state.AddMessageSent(new MessageSent<string>(i, "msg", true, i % 2 == 0 ? "a" : "b", i));
+
+        var expected = state;
+        // Include a qualifier mismatch, cumulative confirmations, and late and repeated confirmations.
+        foreach (var (seqNr, qualifier) in new[] { (1, "a"), (1, "b"), (8, "a"), (3, "b"), (3, "b") })
+        {
+            expected = expected.AddConfirmed(seqNr, qualifier, seqNr + 1);
+            state = state.AddConfirmedInOrder(seqNr, qualifier, seqNr + 1);
+            Assert.Equal(expected, state);
+        }
+
+        foreach (var sent in state.Unconfirmed)
+        {
+            expected = expected.AddConfirmed(sent.SeqNr, sent.ConfirmationQualifier, 100);
+            state = state.AddConfirmedInOrder(sent.SeqNr, sent.ConfirmationQualifier, 100);
+            Assert.Equal(expected, state);
+        }
+
+        Assert.Empty(state.Unconfirmed);
+        Assert.Equal(expected.AddConfirmed(100, "a", 101), state.AddConfirmedInOrder(100, "a", 101));
+    }
+
+    [Fact(DisplayName = "Should_remove_all_matching_entries_When_public_state_is_unordered")]
+    public void Should_remove_all_matching_entries_When_public_state_is_unordered()
+    {
+        var state = State<string>.Empty
+            .AddMessageSent(new MessageSent<string>(2, "first", true, "a", 0))
+            .AddMessageSent(new MessageSent<string>(1, "second", true, "a", 0))
+            .AddMessageSent(new MessageSent<string>(2, "duplicate", true, "a", 0));
+
+        Assert.Empty(state.AddConfirmed(2, "a", 10).Unconfirmed);
+    }
+
     [Fact]
     public void DurableProducerQueueState_must_addMessageSent()
     {

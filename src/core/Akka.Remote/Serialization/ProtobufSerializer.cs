@@ -7,9 +7,9 @@
 
 #nullable enable
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using System.Runtime.Serialization;
 using Akka.Actor;
 using Akka.Serialization;
@@ -24,7 +24,7 @@ namespace Akka.Remote.Serialization
     /// </summary>
     public class ProtobufSerializer : Serializer
     {
-        private static readonly ConcurrentDictionary<string, MessageParser> TypeLookup = new();
+        private static readonly ConditionalWeakTable<Type, MessageParser> TypeLookup = new();
         private readonly Dictionary<string, MessageDescriptor> _registeredMessages = new(StringComparer.Ordinal);
 
         /// <summary>
@@ -99,15 +99,12 @@ namespace Akka.Remote.Serialization
         [RequiresUnreferencedCode("Constructs an unregistered Protobuf message by reflection to obtain its parser.")]
         private object FromBinaryReflecting(byte[] bytes, Type type)
         {
-            if (TypeLookup.TryGetValue(type.FullName!, out var parser))
+            var parser = TypeLookup.GetValue(type, messageType =>
             {
-                return parser.ParseFrom(bytes);
-            }
-            var msg = Activator.CreateInstance(type) as IMessage;
-            if (msg == null)
-                throw new ArgumentException($"Can't deserialize a non-protobuf message using protobuf [{type.TypeQualifiedName()}]");
-            parser = msg.Descriptor.Parser;
-            TypeLookup.TryAdd(type.FullName!, parser);
+                if (Activator.CreateInstance(messageType) is not IMessage message)
+                    throw new ArgumentException($"Can't deserialize a non-protobuf message using protobuf [{messageType.TypeQualifiedName()}]");
+                return message.Descriptor.Parser;
+            });
             return parser.ParseFrom(bytes);
         }
     }

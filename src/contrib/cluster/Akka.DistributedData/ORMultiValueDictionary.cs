@@ -5,6 +5,7 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+#nullable enable warnings
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -88,17 +89,17 @@ namespace Akka.DistributedData
 
         public bool DeltaValues => _withValueDeltas;
 
-        public IImmutableDictionary<TKey, IImmutableSet<TValue>> Entries =>
+        // Value deltas retain removed buckets for merging. Only keys in the key set are live.
+        private IEnumerable<KeyValuePair<TKey, ORSet<TValue>>> LiveEntries =>
             _withValueDeltas
-                ? Underlying.Entries
-                    .Where(kv => Underlying.KeySet.Contains(kv.Key))
-                    .Select(kv => new KeyValuePair<TKey, IImmutableSet<TValue>>(kv.Key, kv.Value.Elements))
-                    .ToImmutableDictionary()
-                : Underlying.Entries
-                    .Select(kv => new KeyValuePair<TKey, IImmutableSet<TValue>>(kv.Key, kv.Value.Elements))
-                    .ToImmutableDictionary();
+                ? Underlying.Entries.Where(kv => Underlying.KeySet.Contains(kv.Key))
+                : Underlying.Entries;
 
-        public IImmutableSet<TValue> this[TKey key] => Underlying[key].Elements;
+        public IImmutableDictionary<TKey, IImmutableSet<TValue>> Entries =>
+            LiveEntries.ToImmutableDictionary(kv => kv.Key, kv => kv.Value.Elements);
+
+        public IImmutableSet<TValue> this[TKey key] =>
+            TryGetValue(key, out var value) ? value : throw new KeyNotFoundException($"Key '{key}' was not found.");
 
         public bool TryGetValue(TKey key, out IImmutableSet<TValue> value)
         {
@@ -117,9 +118,9 @@ namespace Akka.DistributedData
 
         public bool ContainsKey(TKey key) => Underlying.KeySet.Contains(key);
 
-        public bool IsEmpty => Underlying.IsEmpty;
+        public bool IsEmpty => Underlying.KeySet.IsEmpty;
 
-        public int Count => Underlying.Count;
+        public int Count => Underlying.KeySet.Count;
 
         /// <summary>
         /// Returns all keys stored within current ORMultiDictionary.
@@ -133,8 +134,8 @@ namespace Akka.DistributedData
         {
             get
             {
-                foreach (var value in Underlying.Values)
-                foreach (var v in value)
+                foreach (var entry in LiveEntries)
+                foreach (var v in entry.Value)
                 {
                     yield return v;
                 }
@@ -277,7 +278,7 @@ namespace Akka.DistributedData
         }
 
         public IEnumerator<KeyValuePair<TKey, IImmutableSet<TValue>>> GetEnumerator() =>
-            Underlying.Select(x => new KeyValuePair<TKey, IImmutableSet<TValue>>(x.Key, x.Value.Elements)).GetEnumerator();
+            LiveEntries.Select(x => new KeyValuePair<TKey, IImmutableSet<TValue>>(x.Key, x.Value.Elements)).GetEnumerator();
 
         public override bool Equals(object obj) =>
             obj is ORMultiValueDictionary<TKey, TValue> pairs && Equals(pairs);

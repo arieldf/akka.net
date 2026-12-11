@@ -223,6 +223,18 @@ namespace Akka.Tests.Actor
             await ExpectMsgAsync("C");
         }
 
+#nullable enable
+        [Fact(DisplayName = "An unknown starting phase leaves coordinated shutdown available")]
+        public async Task Should_StillTerminate_When_FirstRunNamesAnUnknownPhase()
+        {
+            var shutdown = CoordinatedShutdown.Get(Sys);
+            Assert.Throws<ArgumentException>(() => { _ = shutdown.Run(customReason, "misspelled"); });
+            Assert.Null(shutdown.ShutdownReason);
+            await Sys.Terminate().WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.True(Sys.WhenTerminated.IsCompletedSuccessfully);
+        }
+#nullable restore
+
         [Fact]
         public async Task CoordinatedShutdown_must_run_from_given_phase()
         {

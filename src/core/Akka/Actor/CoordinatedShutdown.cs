@@ -427,6 +427,12 @@ namespace Akka.Actor
         /// </remarks>
         public Task<Done> Run(Reason reason, string fromPhase = null)
         {
+#nullable enable
+            ArgumentNullException.ThrowIfNull(reason);
+            if (fromPhase != null && !_knownPhases.Contains(fromPhase))
+                throw new ArgumentException($"Unknown coordinated shutdown phase [{fromPhase}].", nameof(fromPhase));
+#nullable restore
+
             if (_runStarted.CompareAndSet(null, reason))
             {
                 Log.Info("CoordinatedShutdown invoked due to [Reason:{Reason}]. Exiting with [ExitCode:{ExitCode}].", reason.GetType(), reason.ExitCode);

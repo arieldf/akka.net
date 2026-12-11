@@ -103,6 +103,8 @@
     <Project Path="src/contrib/hosting/Akka.Persistence.Hosting/Akka.Persistence.Hosting.csproj" />
     <Project Path="src/contrib/hosting/Akka.Remote.Hosting.Tests/Akka.Remote.Hosting.Tests.csproj" />
     <Project Path="src/contrib/hosting/Akka.Remote.Hosting/Akka.Remote.Hosting.csproj" />
+    <Project Path="src/contrib/hosting/Akka.Telemetry.Hosting.Tests/Akka.Telemetry.Hosting.Tests.csproj" />
+    <Project Path="src/contrib/hosting/Akka.Telemetry.Hosting/Akka.Telemetry.Hosting.csproj" />
   </Folder>
   <Folder Name="/Contrib/Persistence/">
     <Project Path="src/contrib/persistence/Akka.Persistence.Embedded.Tests/Akka.Persistence.Embedded.Tests.csproj" />
@@ -123,6 +125,10 @@
       <Build Solution="*|x64" Project="false" />
       <Build Solution="*|x86" Project="false" />
     </Project>
+  </Folder>
+  <Folder Name="/Contrib/Telemetry/">
+    <Project Path="src/contrib/telemetry/Akka.Telemetry.Tests/Akka.Telemetry.Tests.csproj" />
+    <Project Path="src/contrib/telemetry/Akka.Telemetry/Akka.Telemetry.csproj" />
   </Folder>
   <Folder Name="/Contrib/TestKits/">
     <Project Path="src/contrib/testkits/Akka.TestKit.Xunit.Tests/Akka.TestKit.Xunit.Tests.csproj" />
@@ -335,6 +341,9 @@
   </Folder>
   <Folder Name="/Examples/TcpEchoServer/">
     <Project Path="src/examples/TcpEchoService.Server/TcpEchoService.Server.csproj" />
+  </Folder>
+  <Folder Name="/Examples/Telemetry/">
+    <Project Path="src/examples/Telemetry/Akka.Telemetry.Example/Akka.Telemetry.Example.csproj" />
   </Folder>
   <Folder Name="/Examples/Testing/" />
   <Folder Name="/Examples/Testing/Xunit2/">

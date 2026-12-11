@@ -1,0 +1,92 @@
+{
+  "uid": "akka-actor-events",
+  "title": "Akka.NET actor events",
+  "description": "Observed event rates across instances of the selected actor system.",
+  "tags": ["Akka.NET", "OpenTelemetry"],
+  "schemaVersion": 39,
+  "timezone": "browser",
+  "time": { "from": "now-1h", "to": "now" },
+  "refresh": "30s",
+  "templating": {
+    "list": [
+      {
+        "type": "datasource",
+        "name": "prometheus",
+        "label": "Prometheus",
+        "query": "prometheus",
+        "refresh": 1
+      },
+      {
+        "type": "query",
+        "name": "system",
+        "label": "Actor system",
+        "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+        "query": "label_values(akka_actor_delivery_issues_total, akka_actor_system)",
+        "refresh": 1,
+        "sort": 1
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Restarts by actor group",
+      "description": "Groups come from akka.telemetry.actor-groups. Unmapped types share the other group.",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 9 },
+      "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+      "fieldConfig": {
+        "defaults": { "unit": "suffix:events/s", "min": 0 },
+        "overrides": []
+      },
+      "options": { "tooltip": { "mode": "multi", "sort": "desc" } },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (akka_actor_group) (rate(akka_actor_lifecycle_total{akka_actor_system=\"$system\", akka_actor_event=\"restarted\"}[$__rate_interval]))",
+          "legendFormat": "{{akka_actor_group}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Delivery issues by kind",
+      "description": "Suppressed dead letters may be expected during normal operation. Compare them separately from dead letters, dropped messages and unhandled messages.",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 9 },
+      "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+      "fieldConfig": {
+        "defaults": { "unit": "suffix:events/s", "min": 0 },
+        "overrides": []
+      },
+      "options": { "tooltip": { "mode": "multi", "sort": "desc" } },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (akka_actor_event) (rate(akka_actor_delivery_issues_total{akka_actor_system=\"$system\"}[$__rate_interval]))",
+          "legendFormat": "{{akka_actor_event}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Actor starts and stops",
+      "description": "Use changes in these rates to identify actor churn. The extension only observes events after subscription, so these rates cannot establish the live actor count.",
+      "gridPos": { "x": 0, "y": 9, "w": 24, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "${prometheus}" },
+      "fieldConfig": {
+        "defaults": { "unit": "suffix:events/s", "min": 0 },
+        "overrides": []
+      },
+      "options": { "tooltip": { "mode": "multi", "sort": "desc" } },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (akka_actor_event) (rate(akka_actor_lifecycle_total{akka_actor_system=\"$system\", akka_actor_event=~\"started|stopped\"}[$__rate_interval]))",
+          "legendFormat": "{{akka_actor_event}}"
+        }
+      ]
+    }
+  ]
+}

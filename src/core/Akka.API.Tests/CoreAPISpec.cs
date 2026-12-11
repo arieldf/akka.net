@@ -184,5 +184,18 @@ namespace Akka.API.Tests
         {
             return VerifyAssembly<global::Akka.Hosting.TestKit.TestKit>();
         }
+
+        [Fact]
+        public Task ApproveTelemetry()
+        {
+            return VerifyAssembly<Telemetry.ActorTelemetry>();
+        }
+
+        [Fact]
+        public Task ApproveTelemetryHosting()
+        {
+            var assembly = typeof(Telemetry.Hosting.AkkaTelemetryHostingExtensions).Assembly;
+            return Verifier.Verify(assembly.GeneratePublicApi(ApiOptions));
+        }
     }
 }

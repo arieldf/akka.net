@@ -28,6 +28,8 @@
     <ProjectReference Include="..\..\contrib\hosting\Akka.Cluster.Hosting\Akka.Cluster.Hosting.csproj" />
     <ProjectReference Include="..\..\contrib\hosting\Akka.Persistence.Hosting\Akka.Persistence.Hosting.csproj" />
     <ProjectReference Include="..\..\contrib\hosting\Akka.Hosting.TestKit\Akka.Hosting.TestKit.csproj" />
+    <ProjectReference Include="..\..\contrib\hosting\Akka.Telemetry.Hosting\Akka.Telemetry.Hosting.csproj" />
+    <ProjectReference Include="..\..\contrib\telemetry\Akka.Telemetry\Akka.Telemetry.csproj" />
   </ItemGroup>
 
   <ItemGroup>

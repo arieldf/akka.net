@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Akka.Hosting configuration and OpenTelemetry meter registration for Akka.Telemetry.</Description>
+    <TargetFramework>$(NetStandardLibVersion)</TargetFramework>
+    <Nullable>enable</Nullable>
+    <PackageTags>$(AkkaPackageTags);hosting;telemetry;opentelemetry</PackageTags>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Akka.Hosting\Akka.Hosting.csproj" />
+    <ProjectReference Include="..\..\telemetry\Akka.Telemetry\Akka.Telemetry.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Remove="$([System.IO.Path]::GetDirectoryName($(DirectoryBuildPropsPath)))/README.md" />
+    <None Include="..\..\telemetry\Akka.Telemetry\README.md" Link="README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>

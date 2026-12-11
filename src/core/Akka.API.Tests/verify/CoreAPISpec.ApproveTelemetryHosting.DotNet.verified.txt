@@ -1,0 +1,10 @@
+﻿[assembly: System.Reflection.AssemblyMetadata("RepositoryUrl", "https://github.com/akkadotnet/akka.net")]
+[assembly: System.Runtime.Versioning.TargetFramework(".NETCoreApp,Version=v10.0", FrameworkDisplayName=".NET 10.0")]
+namespace Akka.Telemetry.Hosting
+{
+    public static class AkkaTelemetryHostingExtensions
+    {
+        public static OpenTelemetry.Metrics.MeterProviderBuilder AddAkkaInstrumentation(this OpenTelemetry.Metrics.MeterProviderBuilder builder) { }
+        public static Akka.Hosting.AkkaConfigurationBuilder WithActorTelemetry(this Akka.Hosting.AkkaConfigurationBuilder builder) { }
+    }
+}

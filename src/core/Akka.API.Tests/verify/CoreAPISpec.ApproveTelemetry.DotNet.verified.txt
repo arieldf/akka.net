@@ -1,0 +1,16 @@
+﻿[assembly: System.Reflection.AssemblyMetadata("RepositoryUrl", "https://github.com/akkadotnet/akka.net")]
+[assembly: System.Runtime.Versioning.TargetFramework(".NETCoreApp,Version=v10.0", FrameworkDisplayName=".NET 10.0")]
+namespace Akka.Telemetry
+{
+    public sealed class ActorTelemetry : Akka.Actor.IExtension
+    {
+        public const string MeterName = "Akka.Telemetry";
+        public static Akka.Configuration.Config DefaultConfig { get; }
+        public static Akka.Telemetry.ActorTelemetry Get(Akka.Actor.ActorSystem system) { }
+    }
+    public sealed class ActorTelemetryExtensionProvider : Akka.Actor.ExtensionIdProvider<Akka.Telemetry.ActorTelemetry>
+    {
+        public ActorTelemetryExtensionProvider() { }
+        public override Akka.Telemetry.ActorTelemetry CreateExtension(Akka.Actor.ExtendedActorSystem system) { }
+    }
+}

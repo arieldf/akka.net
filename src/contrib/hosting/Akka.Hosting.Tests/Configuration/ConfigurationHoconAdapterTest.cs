@@ -4,6 +4,8 @@
 //  </copyright>
 // -----------------------------------------------------------------------
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -111,6 +113,56 @@ public class ConfigurationHoconAdapterTest: IAsyncLifetime
     }
     
     #region Adapter unit tests
+
+    [Theory(DisplayName = "ToHocon should preserve scalar and child precedence for a configuration section")]
+    [InlineData(true, "service-group.settings")]
+    [InlineData(false, "Service-Group.Settings")]
+    public void Should_PreserveSectionPrecedence_When_ValuesAndChildrenCoexist(bool normalizeKeys, string hoconPath)
+    {
+        const string key = "Service_Group.Settings";
+        var values = new Dictionary<string, string?>
+        {
+            [$"{key}:ordered"] = "ignored scalar",
+            [$"{key}:ordered:20"] = "20",
+            [$"{key}:ordered:2"] = "2",
+            [$"{key}:ordered:{-1}"] = "-1",
+            [$"{key}:ordered:02"] = "02",
+            [$"{key}:mixed"] = "False",
+            [$"{key}:mixed:0"] = "ignored numeric child",
+            [$"{key}:mixed:child"] = "ignored named child",
+            [$"{key}:named:0"] = "zero",
+            [$"{key}:named:enabled"] = "True",
+            [$"{key}:empty"] = null
+        };
+        var section = new ConfigurationBuilder().AddInMemoryCollection(values).Build().GetSection(key);
+        var config = section.ToHocon(normalizeKeys).GetConfig(hoconPath);
+
+        // Keys with equal numeric indices retain the provider's order.
+        var tiedKeys = section.GetSection("ordered").GetChildren()
+            .Select(child => child.Key)
+            .Where(childKey => childKey is "2" or "02");
+        config.GetStringList("ordered").Should().Equal(tiedKeys.Prepend("-1").Append("20"));
+        config.GetString("mixed").Should().Be("off");
+        config.HasPath("mixed.child").Should().BeFalse();
+        config.GetString("named.0").Should().Be("zero");
+        config.GetString("named.enabled").Should().Be("on");
+        config.GetString("empty").Should().BeEmpty();
+    }
+
+    [Fact(DisplayName = "ToHocon should read new children on each conversion of a configuration section")]
+    public void Should_ReadCurrentChildren_When_ConvertingASectionAgain()
+    {
+        var root = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        var section = root.GetSection("ports");
+        section["0"] = "123";
+        var original = section.ToHocon();
+
+        section["1"] = "456";
+        var updated = section.ToHocon();
+
+        original.GetStringList("ports").Should().Equal("123");
+        updated.GetStringList("ports").Should().Equal("123", "456");
+    }
 
     [Fact(DisplayName = "Normalized adaptor should read environment variable sourced configuration correctly")]
     public void EnvironmentVariableTest()

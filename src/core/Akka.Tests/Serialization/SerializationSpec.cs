@@ -680,6 +680,20 @@ namespace Akka.Tests.Serialization
                 .Where(ex => ex.Message.Contains("Serializer Id [101] is not one of the internal Akka.NET serializer."));
         }
 
+#nullable enable
+        [Fact(DisplayName = "Should preserve sibling fields on objects containing a dollar property")]
+        public void Should_PreserveFields_When_DollarPropertyHasSiblings()
+        {
+            var serializer = Assert.IsType<NewtonSoftJsonSerializer>(Sys.Serialization.FindSerializerForType(typeof(object)));
+            const string json = """{"$":"I7","nested":{"$":"F1.5","name":"invoice"},"wrapped":{"$":"I42"}}""";
+            var result = Assert.IsType<JObject>(serializer.FromBinary(Encoding.UTF8.GetBytes(json), typeof(object)));
+            Assert.Equal("I7", (string?)result["$"]);
+            Assert.Equal("F1.5", (string?)result["nested"]!["$"]);
+            Assert.Equal("invoice", (string?)result["nested"]!["name"]);
+            Assert.Equal(42, (int)result["wrapped"]!);
+        }
+#nullable restore
+
         [Fact(DisplayName = "Should be able to serialize object property with JObject value")]
         public void ObjectPropertyJObjectTest()
         {

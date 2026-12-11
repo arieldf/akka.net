@@ -357,7 +357,7 @@ namespace Akka.Serialization
             if (deserializedValue is JObject j)
             {
                 //The JObject represents a special akka.net wrapper for primitives (int,float,decimal) to preserve correct type when deserializing
-                if (j["$"] != null)
+                if (IsPrimitiveWrapper(j))
                 {
                     var value = j["$"].Value<string>();
                     return GetValue(value);
@@ -407,12 +407,17 @@ namespace Akka.Serialization
             return deserializedValue;
         }
 
+#nullable enable
+        // SurrogateConverter writes the marker as the object's only property.
+        private static bool IsPrimitiveWrapper(JObject obj) => obj.Count == 1 && obj["$"] != null;
+#nullable restore
+
         private static JToken RestoreJToken(JToken value)
         {
             switch (value)
             {
                 case JObject obj:
-                    if (obj["$"] != null)
+                    if (IsPrimitiveWrapper(obj))
                     {
                         var v = obj["$"].Value<string>();
                         return new JValue(GetValue(v));

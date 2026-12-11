@@ -5,6 +5,8 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+#nullable enable
+
 using System;
 using System.Threading.Tasks;
 using Akka.Actor;
@@ -44,36 +46,19 @@ namespace Akka.Pattern
                 }
             }
 
-            var tcs = new TaskCompletionSource<T>();
+            var scheduled = new TaskCompletionSource<Task<T>>(TaskCreationOptions.RunContinuationsAsynchronously);
             scheduler.Advanced.ScheduleOnce(duration, () =>
             {
                 try
                 {
-                    value().ContinueWith(tr =>
-                    {
-                        try
-                        {
-                            if (tr.IsCanceled || tr.IsFaulted)
-                            {
-                                tcs.SetException(tr.Exception.InnerException);
-                            }
-                            else
-                                tcs.SetResult(tr.Result);
-                        }
-                        catch (AggregateException ex)
-                        {
-                            // in case the task faults
-                            tcs.SetException(ex.Flatten());
-                        }
-                    });
+                    scheduled.SetResult(value());
                 }
                 catch (Exception ex)
-                { 
-                    // in case the value() function faults
-                    tcs.SetException(ex);
+                {
+                    scheduled.SetException(ex);
                 }
             });
-            return tcs.Task;
+            return scheduled.Task.Unwrap();
         }
     }
 }

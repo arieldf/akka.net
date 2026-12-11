@@ -5,8 +5,8 @@ Unknown processor
 .NET SDK 10.0.403
   [Host] : .NET 10.0.14 (10.0.14, 10.0.1426.52326), X64 RyuJIT x86-64-v3
 
-Job=InProcess  Toolchain=InProcessEmitToolchain  IterationCount=7  
-WarmupCount=3  
+Job=InProcess  Toolchain=InProcessEmitToolchain  IterationCount=7
+WarmupCount=3
 
 ```
 | Method          | Pending | Mean           | Error         | StdDev        | Ratio | RatioSD | Gen0     | Gen1     | Gen2     | Allocated | Alloc Ratio |

@@ -1,0 +1,10 @@
+Inbox after expired receive, expected first, got first
+Same inbox deadline, completed tasks = 2 of 2
+Object producer produced no errors in 500 ms
+Integer delivery with chunk size 0, sent 42, got 42
+Integer delivery with chunk size 64, sent 42, got 42
+Recovered after 0 confirmed, request current/confirmed 1/0, stored 1, dispatched 1
+Recovered after 1 confirmed, request current/confirmed 2/1, stored 2, dispatched 2
+Recovered after 1 confirmed, redelivered 2, next current/confirmed 3/1
+Unconfirmed first send, recovered=False, attempts over 8.5 retry intervals including original = 8
+Unconfirmed first send, recovered=True, attempts over 8.5 retry intervals including original = 8

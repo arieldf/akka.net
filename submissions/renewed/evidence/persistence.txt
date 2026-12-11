@@ -1,0 +1,11 @@
+Initial -> 0 pending persistence ID requests
+Completed 10 empty queries -> 0 pending persistence ID requests
+Completed 20 empty queries -> 0 pending persistence ID requests
+Live query for 1s at 50ms refresh, then canceled, waited 500ms and collected -> 0 pending persistence ID requests
+[skip,ok] from 1 -> [ok] in 12ms, adapter calls = 2
+[skip,ok] from 2 -> [ok] in 1ms, adapter calls = 1
+[ok,skip,still-ok] from 1 -> [ok,still-ok] in 0ms, adapter calls = 3
+[ok,skip,still-ok] from 3 -> [still-ok] in 0ms, adapter calls = 1
+SQLite first materialization -> [p1,p2]
+SQLite second materialization -> [p1,p2]
+SQLite fresh source -> [p1,p2]

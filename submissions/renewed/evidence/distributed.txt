@@ -1,0 +1,15 @@
+After removing last value, contains=False, found=False, Count=0, IsEmpty=True, keys=0, entries=0, enumerated=0
+Deleted key absent from indexer
+PNCounterDictionary`1 include no-op=False, collected for 2 peers
+PNCounterDictionary`1 include no-op=True, collected for 2 peers
+ORMultiValueDictionary`2 include no-op=False, collected for 2 peers
+ORMultiValueDictionary`2 include no-op=True, collected for 2 peers
+Batch of 51, result before placeholder filtering = NoDelta, size=n/a
+Batch of 1, result before placeholder filtering = NoDelta, size=n/a
+0 keys, idle, median 1240 B and 0.0020 ms
+100 keys, idle, median 1240 B and 0.0020 ms
+100 keys, idle after dropping empty histories, median 1240 B and 0.0020 ms
+1000 keys, idle, median 1240 B and 0.0020 ms
+1000 keys, idle after dropping empty histories, median 1240 B and 0.0020 ms
+10000 keys, idle, median 1240 B and 0.0021 ms
+10000 keys, idle after dropping empty histories, median 1240 B and 0.0021 ms

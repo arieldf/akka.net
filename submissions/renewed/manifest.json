@@ -1,0 +1,206 @@
+{
+  "repository": "akkadotnet/akka.net",
+  "base": "dev",
+  "baseCommit": "c72d6108e3a0949889e98ee2dab879085c3a4e1f",
+  "integrationCommit": "e00df995d62e8ea321642b7d6915b9bbdd5d69ea",
+  "proposals": [
+    {
+      "id": "01",
+      "title": "Preserve value types in reliable delivery chunks",
+      "branch": "fix/renew-delivery-value-chunks",
+      "commit": "b1b437077715d562ca90d7df9dd3ad7f571158f7",
+      "body": "01.md",
+      "passed": 108,
+      "skipped": 0
+    },
+    {
+      "id": "02",
+      "title": "Keep pending default values in GroupedWeightedWithin",
+      "branch": "fix/renew-weighted-pending",
+      "commit": "091511cfc821ac78f2efbd9742a50c5378bccfb4",
+      "body": "02.md",
+      "passed": 21,
+      "skipped": 1
+    },
+    {
+      "id": "03",
+      "title": "Advance in-memory persistence queries across filtered pages",
+      "branch": "fix/renew-filtered-replay",
+      "commit": "f766c4c7b3d9c11a7048babc02bd066c3b63a120",
+      "body": "03.md",
+      "passed": 21,
+      "skipped": 0
+    },
+    {
+      "id": "04",
+      "title": "Remove expired inbox requests without losing messages",
+      "branch": "fix/renew-inbox-expiry",
+      "commit": "722b139d1c9bcea3b6d3869100e4f7dde80309d5",
+      "body": "04.md",
+      "passed": 9,
+      "skipped": 0
+    },
+    {
+      "id": "05",
+      "title": "Resume demand after fully confirmed durable delivery",
+      "branch": "fix/renew-delivery-recovery",
+      "commit": "d2bb72a5666e2648acfc6567f28c5b19bc8188ad",
+      "body": "05.md",
+      "passed": 17,
+      "skipped": 0
+    },
+    {
+      "id": "06",
+      "title": "Retry the first delivery until confirmation",
+      "branch": "fix/renew-delivery-first-retry",
+      "commit": "75e01f4d8744b8e8a5e0e3524374decf89e3b826",
+      "body": "06.md",
+      "passed": 18,
+      "skipped": 0
+    },
+    {
+      "id": "07",
+      "title": "Complete ScanAsync when supervision skips the final result",
+      "branch": "fix/renew-scan-completion",
+      "commit": "527011ac0ba9408855a4815e40cc2e0c968392a1",
+      "body": "07.md",
+      "passed": 17,
+      "skipped": 0
+    },
+    {
+      "id": "08",
+      "title": "Release temporary actors used by persistence ID queries",
+      "branch": "fix/renew-persistence-id-asks",
+      "commit": "ed5f7f317e4a651393623bb8469acc829d57f6a1",
+      "body": "08.md",
+      "passed": 14,
+      "skipped": 1
+    },
+    {
+      "id": "09",
+      "title": "Return absent deltas for unchanged distributed dictionaries",
+      "branch": "fix/renew-dictionary-deltas",
+      "commit": "58b9f1d9b482b78c42b190bbc8e9e3ae4f5ce2ea",
+      "body": "09.md",
+      "passed": 36,
+      "skipped": 0
+    },
+    {
+      "id": "10",
+      "title": "Create a fresh Source.Cycle iterator per materialization",
+      "branch": "fix/renew-cycle-materialization",
+      "commit": "302e5bf38cb22b4dc827dc1d8d15f276d2cbb6a2",
+      "body": "10.md",
+      "passed": 31,
+      "skipped": 0
+    },
+    {
+      "id": "11",
+      "title": "Isolate SQLite persistence ID state per materialization",
+      "branch": "fix/renew-sqlite-id-state",
+      "commit": "4f614d961c882eb37ab46ebf3432ddadfd343850",
+      "body": "11.md",
+      "passed": 38,
+      "skipped": 1
+    },
+    {
+      "id": "12",
+      "title": "Dispose SelectMany iterators on termination and replacement",
+      "branch": "fix/renew-selectmany-disposal",
+      "commit": "fdac7f1ec161ead6df8076e6a75b6c7050dae55c",
+      "body": "12.md",
+      "passed": 43,
+      "skipped": 0
+    },
+    {
+      "id": "13",
+      "title": "Preserve the highest producer confirmation across stale replies",
+      "branch": "fix/renew-delivery-confirmations",
+      "commit": "c60cc19f01972eb037500849a2d68974851b3c8c",
+      "body": "13.md",
+      "passed": 17,
+      "skipped": 0
+    },
+    {
+      "id": "14",
+      "title": "Dispatch producer control messages before object payloads",
+      "branch": "fix/renew-delivery-object",
+      "commit": "1c07469babcd70e42d0dface80fc8c3eb8d7614c",
+      "body": "14.md",
+      "passed": 17,
+      "skipped": 0
+    },
+    {
+      "id": "15",
+      "title": "Keep inbox requests with identical deadlines distinct",
+      "branch": "fix/renew-inbox-deadlines",
+      "commit": "0ba7377695c3f950990dd403eac4d91ca9f70d9b",
+      "body": "15.md",
+      "passed": 9,
+      "skipped": 0
+    },
+    {
+      "id": "16",
+      "title": "Hide removed multimap keys from public collection views",
+      "branch": "fix/renew-multimap-live-keys",
+      "commit": "0c2c5cb9af25ac711529f27c7f77809d786dc193",
+      "body": "16.md",
+      "passed": 37,
+      "skipped": 0
+    },
+    {
+      "id": "17",
+      "title": "Enforce the delta size limit on a single batched update",
+      "branch": "fix/renew-delta-batch-limit",
+      "commit": "b199b3be9f02cc33da7333ea7b1a496ed93c8d0f",
+      "body": "17.md",
+      "passed": 37,
+      "skipped": 0
+    },
+    {
+      "id": "P1",
+      "title": "Stop scanning fully propagated delta histories",
+      "branch": "feature/perf-renew-delta-cleanup",
+      "commit": "b208a23ef107d2059d9bd472c8e0c61a81f78740",
+      "body": "P1.md",
+      "passed": 36,
+      "skipped": 0
+    },
+    {
+      "id": "P2",
+      "title": "Share durable queue state when confirming its head",
+      "branch": "feature/perf-renew-ordered-confirmation",
+      "commit": "c097f18d59de59880873454971c51b4448de466f",
+      "body": "P2.md",
+      "passed": 10,
+      "skipped": 1
+    },
+    {
+      "id": "P3",
+      "title": "Collect missing remoting sequences in one sorted set",
+      "branch": "feature/perf-renew-remoting-nacks",
+      "commit": "e05ad26033fb1343ac1c5f949e169b6d8673e480",
+      "body": "P3.md",
+      "passed": 17,
+      "skipped": 0
+    },
+    {
+      "id": "P4",
+      "title": "Allocate Grouped buffers on demand",
+      "branch": "feature/perf-renew-grouped-buffer",
+      "commit": "b2ee33b5eae74d9b14886b6e73f927941ef2a2d7",
+      "body": "P4.md",
+      "passed": 6,
+      "skipped": 0
+    },
+    {
+      "id": "P5",
+      "title": "Avoid copying the stash before prepending messages",
+      "branch": "feature/perf-renew-unstash",
+      "commit": "2fd084276ac16f0e3c456958f50ffb16a4d1660e",
+      "body": "P5.md",
+      "passed": 20,
+      "skipped": 2
+    }
+  ]
+}

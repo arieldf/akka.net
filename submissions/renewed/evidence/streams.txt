@@ -1,0 +1,16 @@
+1.6.0-beta9+e00df995d62e8ea321642b7d6915b9bbdd5d69ea
+GroupedWeightedWithin expected [1], [2] and got [1], [2]
+GroupedWeightedWithin expected [1], [0] and got [1], [0]
+Cycle run 1 expected [1,2] and got [1,2]
+Cycle run 2 expected [1,2] and got [1,2]
+Cycle run 3 expected [1,2] and got [1,2]
+SelectMany.Take(3) emitted [1,2,3], iterator finally ran within 00:00:02 = True
+SelectMany.Take(1) emitted [1], iterator finally ran within 00:00:02 = True
+ScanAsync Resume expected [0] and got [0]
+ScanAsync Restart expected [0] and got [0]
+Grouped(10) singleton allocated 26440 bytes/run over 10 runs
+Grouped(100000) singleton allocated 426826 bytes/run over 10 runs
+Grouped(1000000) singleton allocated 4030132 bytes/run over 10 runs
+Grouped(10) singleton allocated 26246 bytes/run over 10 runs
+Grouped(100000) singleton allocated 426733 bytes/run over 10 runs
+Grouped(1000000) singleton allocated 4030302 bytes/run over 10 runs

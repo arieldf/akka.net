@@ -155,7 +155,7 @@ namespace Akka.Persistence.Embedded.Query
             foreach (var row in rows)
             {
                 var persistent = _codec.ToPersistent(row);
-                var tags = RowCodec.SplitTags(row.TagList);
+                var tags = RowCodec.ReadTags(row.TagList);
                 envelopes.AddRange(RowCodec.ToEnvelopes(persistent, row.Ordering, tags, _adapters));
             }
 

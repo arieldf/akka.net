@@ -177,6 +177,18 @@ namespace Akka.Persistence.Embedded.Tests.Query
             found[0].Tags.Should().BeEquivalentTo("a;b", "plain");
         }
 
+        [Fact(DisplayName = "Queries preserve control characters and quotes within a tag")]
+        public async Task Should_return_exact_tags_when_they_contain_control_characters_and_quotes()
+        {
+            const string tag = "line\u001fbreak\"";
+            await WriteOneAsync("controls", 1, new TestEvent("event"), tag, "other");
+
+            var byTag = await RunAsync(ReadJournal.CurrentEventsByTag(tag, NoOffset.Instance));
+            var all = await RunAsync(ReadJournal.CurrentAllEvents(NoOffset.Instance));
+            byTag.Single().Tags.Should().BeEquivalentTo(tag, "other");
+            all.Single().Tags.Should().BeEquivalentTo(tag, "other");
+        }
+
         [Fact(DisplayName = "Should_page_persistence_ids_When_more_than_max_buffer_size")]
         public async Task Should_page_persistence_ids_When_more_than_max_buffer_size()
         {

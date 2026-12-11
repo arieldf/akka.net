@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Runtime.Serialization;
+using System.Text.Json;
 using Akka.Actor;
 using Akka.Persistence.Journal;
 using Akka.Persistence.Query;
@@ -47,15 +48,13 @@ namespace Akka.Persistence.Embedded.Internal
         public long? Identifier { get; init; }
         public string? WriterUuid { get; init; }
 
-        /// <summary>The group_concat of the event's tag table rows. Null for replay.</summary>
+        /// <summary>A JSON array projected from the event's tag rows. Null for replay.</summary>
         public string? TagList { get; init; }
     }
 
     /// <summary>Turns events into rows and rows back into events. Pure CPU work: never touches the database.</summary>
     internal sealed class RowCodec
     {
-        private static readonly char[] TagTableSeparator = ['\u001f'];
-
         private readonly ExtendedActorSystem _system;
         private readonly Akka.Serialization.Serialization _serialization;
         private readonly string? _serializerName;
@@ -145,9 +144,15 @@ namespace Akka.Persistence.Embedded.Internal
                 row.Created);
         }
 
-        /// <summary>Splits the <c>group_concat(tag, char(31))</c> list of a row.</summary>
-        public static string[] SplitTags(string? tagList)
-            => string.IsNullOrEmpty(tagList) ? [] : tagList.Split(TagTableSeparator, StringSplitOptions.RemoveEmptyEntries);
+        /// <summary>Reads the tags projected by the query without interpreting characters inside tag names.</summary>
+        public static string[] ReadTags(string? tagList)
+        {
+            if (tagList is null or "[]")
+                return [];
+
+            using var document = JsonDocument.Parse(tagList);
+            return document.RootElement.EnumerateArray().Select(tag => tag.GetString()!).ToArray();
+        }
 
         /// <summary>Builds the envelopes of a row: one per event the adapters produce. All share the row's offset.</summary>
         public static IEnumerable<EventEnvelope> ToEnvelopes(

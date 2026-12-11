@@ -201,9 +201,9 @@ public static class ShardingProducerController
     internal sealed record StoreMessageSentReply(DurableProducerQueue.StoreMessageSentAck Ack);
 
     internal sealed record StoreMessageSentFailed<T>(DurableProducerQueue.MessageSent<T> MessageSent,
-        int Attempt);
+        int Attempt, Guid ControllerInstance);
 
-    internal sealed record StoreMessageSentCompleted<T>(DurableProducerQueue.MessageSent<T> MessageSent);
+    internal sealed record StoreMessageSentCompleted<T>(DurableProducerQueue.MessageSent<T> MessageSent, Guid ControllerInstance);
 
     internal sealed class DurableQueueTerminated
     {

@@ -71,6 +71,8 @@ public class DurableShardingSpec : AkkaSpec
 
         var first = await durable.ExpectMsgAsync<DurableProducerQueue.StoreMessageSent<Job>>();
         Assert.Equal(1L, first.MessageSent.SeqNr);
+        // An obsolete store callback can reach the same actor reference after a restart.
+        controller.Tell(new ShardingProducerController.StoreMessageSentCompleted<Job>(first.MessageSent, Guid.Empty));
         await durable.ExpectNoMsgAsync(TimeSpan.FromMilliseconds(200));
         first.ReplyTo.Tell(new DurableProducerQueue.StoreMessageSentAck(1));
         var second = await durable.ExpectMsgAsync<DurableProducerQueue.StoreMessageSent<Job>>();

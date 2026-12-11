@@ -39,6 +39,8 @@ internal sealed class ShardingProducerController<T> : ReceiveActor, IWithStash, 
     public Option<IActorRef> DurableQueueRef { get; private set; } = Option<IActorRef>.None;
     private readonly Option<Props> _durableQueueProps;
     private readonly ITimeProvider _timeProvider;
+    // Outstanding asks can still send callbacks to Self after supervision restarts this instance.
+    private readonly Guid _controllerInstance = Guid.NewGuid();
     // The durable queue accepts consecutive sequence numbers; finish each store (including retries)
     // before issuing the next so callbacks and cumulative confirmations have the same order.
     private readonly Queue<DurableProducerQueue.MessageSent<T>> _pendingStores = new();
@@ -237,7 +239,7 @@ internal sealed class ShardingProducerController<T> : ReceiveActor, IWithStash, 
 
         Receive<StoreMessageSentCompleted<T>>(completed =>
         {
-            if (!IsCurrentStore(completed.MessageSent))
+            if (completed.ControllerInstance != _controllerInstance)
                 return;
             var (seqNr, msg, _, entityId, _) = completed.MessageSent;
             ReceiveStoreMessageSentCompleted(seqNr, msg, entityId);
@@ -410,7 +412,7 @@ internal sealed class ShardingProducerController<T> : ReceiveActor, IWithStash, 
 
     private void ReceiveStoreMessageSentFailed(StoreMessageSentFailed<T> f)
     {
-        if (!IsCurrentStore(f.MessageSent))
+        if (f.ControllerInstance != _controllerInstance)
             return;
         if (f.Attempt >= Settings.ProducerControllerSettings.DurableQueueRetryAttempts)
         {
@@ -613,10 +615,6 @@ internal sealed class ShardingProducerController<T> : ReceiveActor, IWithStash, 
         CurrentState = CurrentState with { OutStates = CurrentState.OutStates.SetItem(outKey, newOutState) };
     }
 
-    // A completion already sent to Self can outlive the actor instance that issued the ask.
-    private bool IsCurrentStore(DurableProducerQueue.MessageSent<T> messageSent)
-        => _pendingStores.Count > 0 && ReferenceEquals(_pendingStores.Peek(), messageSent);
-
     private void EnqueueStore(DurableProducerQueue.MessageSent<T> messageSent)
     {
         _pendingStores.Enqueue(messageSent);
@@ -633,8 +631,8 @@ internal sealed class ShardingProducerController<T> : ReceiveActor, IWithStash, 
 
         DurableQueueRef.Value.Ask<DurableProducerQueue.StoreMessageSentAck>(Mapper,
                 askTimeout, cancellationToken: CancellationToken.None)
-            .PipeTo(self, success: _ => new StoreMessageSentCompleted<T>(messageSent),
-                failure: _ => new StoreMessageSentFailed<T>(messageSent, attempt));
+            .PipeTo(self, success: _ => new StoreMessageSentCompleted<T>(messageSent, _controllerInstance),
+                failure: _ => new StoreMessageSentFailed<T>(messageSent, attempt, _controllerInstance));
     }
 
     private RequestNext<T> CreateRequestNext(State<T> state)

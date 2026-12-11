@@ -45,8 +45,10 @@ namespace Akka.Streams.Util
         /// </summary>
         public sealed class ContinuallyEnumerator : IEnumerator<T>
         {
-            Func<IEnumerator<T>> _enumeratorFactory;
-            private IEnumerator<T> _current;
+#nullable enable
+            private readonly Func<IEnumerator<T>> _enumeratorFactory;
+            private IEnumerator<T>? _current;
+#nullable restore
 
             /// <summary>
             /// Initializes a new instance of the <see cref="ContinuallyEnumerable{T}.ContinuallyEnumerator" /> class.
@@ -57,28 +59,35 @@ namespace Akka.Streams.Util
                 _enumeratorFactory = enumeratorFactory;
             }
 
-           
-            public void Dispose() => _enumeratorFactory = null;
+            /// <summary>Releases the active enumerator while retaining the factory for future cycles.</summary>
+            public void Dispose()
+            {
+                var current = _current;
+                _current = null;
+                current?.Dispose();
+            }
 
-            /// <exception cref="ArgumentException">
-            /// This exception is thrown when the enumerator has passed the end of an enumerable.
-            /// </exception>
+            /// <exception cref="ArgumentException">The factory returned an empty enumerator.</exception>
             public bool MoveNext()
             {
-                if (_current == null || !_current.MoveNext())
-                {
-                    _current = _enumeratorFactory();
-                    if(!_current.MoveNext())
-                        throw new ArgumentException("empty iterator");
-                }
+                if (_current != null && _current.MoveNext())
+                    return true;
+
+                Dispose();
+                _current = _enumeratorFactory();
+                if (!_current.MoveNext())
+                    throw new ArgumentException("empty iterator");
 
                 return true;
             }
 
-           
-            public void Reset() => _current = _enumeratorFactory();
+            /// <inheritdoc />
+            public void Reset()
+            {
+                Dispose();
+                _current = _enumeratorFactory();
+            }
 
-           
             public T Current => _current.Current;
 
             object IEnumerator.Current => Current;

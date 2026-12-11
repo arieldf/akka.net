@@ -5,6 +5,8 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 
@@ -34,11 +36,11 @@ namespace Akka.Streams.Util
     /// Adapter that exposes an <see cref="IEnumerator{T}"/> through the peek-before-consume <see cref="IIterator{T}"/> contract.
     /// </summary>
     /// <typeparam name="T">Type of values returned by the iterator.</typeparam>
-    internal sealed class IteratorAdapter<T> : IIterator<T>
+    internal sealed class IteratorAdapter<T> : IIterator<T>, IDisposable
     {
         private readonly IEnumerator<T> _enumerator;
         private bool? _hasNext;
-        private Exception _exception;
+        private Exception? _exception;
 
         /// <summary>
         /// Creates an adapter for an enumerator.
@@ -48,6 +50,9 @@ namespace Akka.Streams.Util
         {
             _enumerator = enumerator;
         }
+
+        /// <inheritdoc />
+        public void Dispose() => _enumerator.Dispose();
 
         /// <summary>
         /// Determines whether the underlying enumerator has an element available.

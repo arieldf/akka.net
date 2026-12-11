@@ -45,6 +45,23 @@ public class ReliableDeliveryMessagePackSerializerSpecs : AkkaSpec
 
     private ReliableDeliverySerializer LegacySerializer { get; }
 
+    [Fact(DisplayName = "Both delivery serializers preserve chunks of value types in transit and in storage")]
+    public void Should_RoundTripChunks_When_PayloadIsValueType()
+    {
+        DeliverySerialization.Register<int>(Sys);
+        var chunk = new ChunkedMessage(new byte[] { 42 }, true, false, 20, "a");
+        var message = ConsumerController.SequencedMessage<int>.FromChunkedMessage("p", 1, chunk, true, false, RealActorRef);
+        var stored = DurableProducerQueue.MessageSent<int>.FromChunked(1, chunk, false, "", Timestamp);
+
+        foreach (var envelope in new IDeliverySerializable[] { message, stored })
+        {
+            var legacy = LegacySerializer.FromBinary(LegacySerializer.ToBinary(envelope), LegacySerializer.Manifest(envelope));
+            var current = MsgPackSerializer.FromBinary(MsgPackSerializer.ToBinary(envelope), MsgPackSerializer.Manifest(envelope));
+            Assert.Equal(envelope, legacy);
+            Assert.Equal(envelope, current);
+        }
+    }
+
     public static long Timestamp { get; } = DateTime.UtcNow.Ticks;
 
     public IActorRef RealActorRef { get; }

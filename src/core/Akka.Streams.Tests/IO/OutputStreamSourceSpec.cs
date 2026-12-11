@@ -20,7 +20,6 @@ using Akka.Streams.Implementation.IO;
 using Akka.Streams.TestKit;
 using Akka.TestKit;
 using Akka.TestKit.Extensions;
-using Akka.TestKit.Xunit.Attributes;
 using Akka.Util.Internal;
 using FluentAssertions;
 using Xunit;
@@ -326,31 +325,55 @@ namespace Akka.Streams.Tests.IO
             }, _materializer);
         }
 
-        [LocalFact(SkipLocal = "Racy on Azure DevOps")]
-        public async Task OutputStreamSource_must_correctly_complete_the_stage_after_close()
+        [Fact(DisplayName = "Closing an output stream drains every queued element before completing")]
+        public async Task Should_DrainBufferedElements_When_OutputStreamIsClosed()
         {
-            // actually this was a race, so it only happened in at least one of 20 runs
+            var (stream, probe) = StreamConverters.AsOutputStream(Timeout)
+                .ToMaterialized(this.SinkProbe<ReadOnlySequence<byte>>(), Keep.Both)
+                .Run(_materializer);
+            var subscription = await probe.ExpectSubscriptionAsync();
+            stream.WriteByte(1);
+            stream.WriteByte(2);
+            var closing = Task.Run(stream.Dispose);
+            subscription.Request(2);
+            await ExpectNextBytesAsync(probe, new byte[] { 1 });
+            await ExpectNextBytesAsync(probe, new byte[] { 2 });
+            await closing.WaitAsync(Timeout);
+            await probe.ExpectCompleteAsync();
+        }
 
-            const int bufferSize = 4;
-            await this.AssertAllStagesStoppedAsync(async () =>
-            {
-                var (outputStream, probe) = StreamConverters.AsOutputStream(Timeout)
-                    .AddAttributes(Attributes.CreateInputBuffer(bufferSize, bufferSize))
-                    .ToMaterialized(this.SinkProbe<ReadOnlySequence<byte>>(), Keep.Both)
-                    .Run(_materializer);
+        [Fact(DisplayName = "Downstream cancellation releases a writer waiting for buffer space")]
+        public async Task Should_ReleaseBlockedWriter_When_DownstreamCancels()
+        {
+            var (stream, probe) = StreamConverters.AsOutputStream(TimeSpan.FromMinutes(1))
+                .WithAttributes(Attributes.CreateInputBuffer(1, 1))
+                .ToMaterialized(this.SinkProbe<ReadOnlySequence<byte>>(), Keep.Both)
+                .Run(_materializer);
+            var subscription = await probe.ExpectSubscriptionAsync();
+            stream.WriteByte(1);
+            var writing = Task.Run(() => stream.WriteByte(2));
+            await ExpectTimeout(writing, TimeSpan.FromMilliseconds(100));
+            subscription.Cancel();
+            await Assert.ThrowsAsync<IOException>(() => writing.WaitAsync(Timeout));
+            stream.Dispose();
+        }
 
-                using (outputStream)
-                {
-                    // fill the buffer up
-                    Enumerable.Range(1, bufferSize - 1).ForEach(i => outputStream.WriteByte((byte)i));
-                }
+        [Fact(DisplayName = "Flushing an output stream reports a timeout when demand is absent")]
+        public async Task Should_ReportTimeout_When_BufferCannotDrain()
+        {
+            var (stream, probe) = StreamConverters.AsOutputStream(TimeSpan.FromMilliseconds(100))
+                .ToMaterialized(this.SinkProbe<ReadOnlySequence<byte>>(), Keep.Both)
+                .Run(_materializer);
+            var subscription = await probe.ExpectSubscriptionAsync();
+            stream.WriteByte(1);
+            for (var attempt = 0; attempt < 3; attempt++)
+                await Assert.ThrowsAsync<IOException>(() => stream.FlushAsync().WaitAsync(Timeout));
 
-                // here is the race, has the elements reached the stage buffer yet?
-                await Task.Delay(500);
-                probe.Request(bufferSize - 1);
-                await probe.ExpectNextNAsync(bufferSize - 1).ToListAsync();
-                await probe.ExpectCompleteAsync();
-            }, _materializer);
+            subscription.Request(1);
+            await ExpectNextBytesAsync(probe, new byte[] { 1 });
+            await stream.FlushAsync().WaitAsync(Timeout);
+            stream.Dispose();
+            await probe.ExpectCompleteAsync();
         }
     }
 }

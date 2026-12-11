@@ -53,7 +53,9 @@ namespace Akka.Tests.Event
              */
             await AwaitAssertAsync(async () =>
             {
-                await EventFilter.DeadLetter().ExpectAsync(0, async () =>
+                // A zero-count filter waits for its entire observation interval.
+                // Leave time for AwaitAssert to retry while termination is processed.
+                await EventFilter.DeadLetter().ExpectAsync(0, TimeSpan.FromMilliseconds(250), async () =>
                 {
                     es.Publish(tm1);
                     es.Publish(tm2);

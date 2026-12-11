@@ -298,12 +298,9 @@ namespace Akka.Tests.IO
             // non-exceptional EOF), not a proven fail-on-revert repro on every platform.
             peer.Shutdown(SocketShutdown.Send);
 
-            // Stall before reading anything, same as the early-FIN test above: this lets the
-            // write pump get meaningfully ahead of the peer (blocked on the shrunk window,
-            // since nothing is draining it yet) before the peer starts consuming, so there is
-            // real sent-but-unread data sitting in the peer's kernel buffer for the eventual
-            // close to either preserve (fixed) or let an RST discard (unfixed).
-            await handler.ExpectNoMsgAsync(TimeSpan.FromMilliseconds(750));
+            // Keep bytes unread briefly so the kernel can buffer them. It may accept the
+            // entire payload and deliver ConfirmedClosed before the application starts reading.
+            await Task.Delay(TimeSpan.FromMilliseconds(750), TestContext.Current.CancellationToken);
 
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
             var received = new byte[totalBytes];

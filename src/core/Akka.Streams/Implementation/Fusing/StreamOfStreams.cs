@@ -417,14 +417,16 @@ namespace Akka.Streams.Implementation.Fusing
                             _nextElementValue = element;
                         }
                     }
+                    else if (_closedSubstreams.Contains(key))
+                    {
+                        if (!HasBeenPulled(_stage.In))
+                            Pull(_stage.In);
+                    }
                     else
                     {
                         if (_stage._maxSubstreams > -1 && _activeSubstreams.Count + _closedSubstreams.Count == _stage._maxSubstreams)
                             throw new TooManySubstreamsOpenException();
-                        if (_closedSubstreams.Contains(key) && !HasBeenPulled(_stage.In))
-                            Pull(_stage.In);
-                        else
-                            RunSubstream(key, element);
+                        RunSubstream(key, element);
                     }
                 }
                 catch (Exception ex)

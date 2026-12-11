@@ -152,7 +152,7 @@ public sealed partial class AkkaSerializerGenerator
             var serializersByName = serializers
                 .Where(s => s != null)
                 .Cast<SerializerInfo>()
-                .ToDictionary(s => s.ClassName, StringComparer.Ordinal);
+                .ToDictionary(s => ToDisplayName(s.FullyQualifiedName), StringComparer.Ordinal);
 
             foreach (var pair in multiOwnedMessages)
             {
@@ -208,11 +208,11 @@ public sealed partial class AkkaSerializerGenerator
             if (serializer.ProtocolTypeFullName.Length > 0)
             {
                 foreach (var message in declaredMessages.Where(message => message.Protocols.Contains(serializer.ProtocolTypeFullName)))
-                    AddOwner(message.Key, serializer.ClassName);
+                    AddOwner(message.Key, ToDisplayName(serializer.FullyQualifiedName));
             }
 
             foreach (var schema in serializer.ClosedGenericSchemas)
-                AddOwner(schema.Key, serializer.ClassName);
+                AddOwner(schema.Key, ToDisplayName(serializer.FullyQualifiedName));
         }
 
         var result = ImmutableDictionary.CreateBuilder<TypeKey, string>();
@@ -352,7 +352,7 @@ public sealed partial class AkkaSerializerGenerator
     /// before: a serializer whose own declaration failed the gate, or whose message table has an
     /// Error-severity validation diagnostic, still gets no generated file.
     /// </summary>
-    private static void EmitResolvedSerializer(SourceProductionContext context, ResolvedSerializer resolved)
+    private static void EmitResolvedSerializer(SourceProductionContext context, ResolvedSerializer resolved, bool qualifyName)
     {
         if (!resolved.IsEmittable)
             return;
@@ -363,7 +363,10 @@ public sealed partial class AkkaSerializerGenerator
         if (resolved.ValidationDiagnostics.Any(diagnostic => DiagnosticRegistry.Resolve(diagnostic.Key).DefaultSeverity == DiagnosticSeverity.Error))
             return;
 
-        context.AddSource(resolved.Serializer.ClassName + ".AkkaSerialization.g.cs", Generate(resolved));
+        var name = resolved.Serializer.ClassName;
+        if (qualifyName)
+            name += "." + resolved.Serializer.SerializerId.ToString(CultureInfo.InvariantCulture);
+        context.AddSource(name + ".AkkaSerialization.g.cs", Generate(resolved));
     }
 
     /// <summary>
@@ -2722,8 +2725,7 @@ public sealed partial class AkkaSerializerGenerator
                 w.Local(target).Line(" = reader.ReadString();");
                 break;
             case FieldKind.ByteArray:
-                w.Raw("var ").Local(target.WithSuffix("Bytes")).Line(" = reader.ReadBytes();");
-                w.Local(target).Raw(" = ").Local(target.WithSuffix("Bytes")).Line("?.ToArray();");
+                w.Local(target).Line(" = reader.ReadBytes()?.ToArray();");
                 break;
             case FieldKind.Int32:
                 w.Local(target).Line(" = reader.ReadInt32();");

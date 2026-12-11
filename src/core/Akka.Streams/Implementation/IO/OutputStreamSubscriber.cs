@@ -99,8 +99,15 @@ namespace Akka.Streams.Implementation.IO
                     Context.Stop(Self);
                     return true;
                 case OnComplete _:
+                    try
+                    {
+                        _outputStream.Flush();
+                    }
+                    catch (Exception ex)
+                    {
+                        _completionPromise.TrySetResult(IOResult.Failed(_bytesWritten, ex));
+                    }
                     Context.Stop(Self);
-                    _outputStream.Flush();
                     return true;
             }
 

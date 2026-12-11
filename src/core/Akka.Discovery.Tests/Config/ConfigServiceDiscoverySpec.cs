@@ -28,6 +28,9 @@ namespace Akka.Discovery.Tests.Config
                                     ""dog""
                                 ]
                             }
+                            ipv6 {
+                                endpoints = [""[2001:db8::1]:8558"", ""::1"", ""[fe80::10]"", ""2001:db8::443""]
+                            }
                             service2 {
                                 endpoints = []
                             }
@@ -42,6 +45,17 @@ namespace Akka.Discovery.Tests.Config
             : base(Config, "ConfigDiscoverySpec")
         {
             _discovery = Discovery.Get(Sys).Default;
+        }
+
+        [Fact(DisplayName = "Config discovery should preserve IPv6 addresses and bracketed ports")]
+        public async Task Should_ResolveIpv6Targets_When_EndpointsUseIpv6Literals()
+        {
+            var result = await _discovery.Lookup("ipv6", 100.Milliseconds());
+            result.Addresses.Should().Equal(
+                new ServiceDiscovery.ResolvedTarget("2001:db8::1", 8558),
+                new ServiceDiscovery.ResolvedTarget("::1"),
+                new ServiceDiscovery.ResolvedTarget("fe80::10"),
+                new ServiceDiscovery.ResolvedTarget("2001:db8::443"));
         }
 
         [Fact]

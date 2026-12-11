@@ -86,7 +86,7 @@ The CLR process will still be running, even when the `ActorSystem` is terminated
 akka.coordinated-shutdown.exit-clr = on
 ```
 
-If this setting is enabled (it's disabled by default), you'll be able to shutdown the current running process automatically via an `Environment.Exit(0)` call made during the final phase of the `CoordinatedShutdown`.
+Enabling this setting exits the process during the final phase of `CoordinatedShutdown`. The process receives the shutdown reason's exit code, including a nonzero code for cluster downing or a failed cluster join. The setting defaults to off.
 
 ### `CoordinatedShutdown` and Akka.Cluster
 

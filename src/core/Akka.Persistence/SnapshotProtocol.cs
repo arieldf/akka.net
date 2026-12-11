@@ -572,11 +572,11 @@ namespace Akka.Persistence
                 : this;
         }
 
-        internal bool IsMatch(SnapshotMetadata metadata)
-        {
-            return metadata.SequenceNr <= MaxSequenceNr && metadata.Timestamp <= MaxTimeStamp &&
-                   metadata.SequenceNr >= MinSequenceNr && metadata.Timestamp >= MinTimestamp;
-        }
+        internal bool IsMatch(SnapshotMetadata metadata) => IsMatch(metadata.SequenceNr, metadata.Timestamp);
+
+        internal bool IsMatch(long sequenceNr, DateTime timestamp) =>
+            sequenceNr <= MaxSequenceNr && timestamp <= MaxTimeStamp &&
+            sequenceNr >= MinSequenceNr && timestamp >= MinTimestamp;
 
        
         public bool Equals(SnapshotSelectionCriteria other)

@@ -58,14 +58,6 @@ namespace Akka.IO
             _commander = commander;
             _connect = connect;
 
-            foreach (var option in connect.Options)
-            {
-                option.BeforeConnect(Socket);
-            }
-
-            if (connect.LocalAddress != null)
-                Socket.Bind(connect.LocalAddress);
-
             if (connect.Timeout.HasValue)
                 Context.SetReceiveTimeout(connect.Timeout.Value);
         }
@@ -137,6 +129,12 @@ namespace Akka.IO
         {
             ReportConnectFailure(() =>
             {
+                foreach (var option in _connect.Options)
+                    option.BeforeConnect(Socket);
+
+                if (_connect.LocalAddress != null)
+                    Socket.Bind(_connect.LocalAddress);
+
                 if (_connect.RemoteAddress is DnsEndPoint remoteAddress)
                 {
                     // Pass DnsEndPoint directly to Socket.ConnectAsync — the runtime

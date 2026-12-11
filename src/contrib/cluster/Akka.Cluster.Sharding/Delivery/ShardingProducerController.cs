@@ -67,6 +67,9 @@ public static class ShardingProducerController
     public sealed record MessageWithConfirmation<T>
         (EntityId EntityId, T Message, IActorRef ReplyTo) : IShardingProducerControllerCommand<T>;
 
+    internal sealed record AskWithConfirmation<T>(MessageWithConfirmation<T> Request)
+        : IShardingProducerControllerCommand<T>;
+
     /// <summary>
     /// The <see cref="ProducerController"/> sends <see cref="RequestNext{T}"/> to the producer when it is allowed to send
     /// one message via the <see cref="SendNextTo"/> or <see cref="AskNextTo(MessageWithConfirmation{T})"/>. It should wait
@@ -97,17 +100,15 @@ public static class ShardingProducerController
         {
             return AskNextToRef.Ask<long>(Wrapper, cancellationToken: cancellationToken, timeout: null);
 
-            MessageWithConfirmation<T> Wrapper(IActorRef r)
-            {
-                return new MessageWithConfirmation<T>(entityId, msg, r);
-            }
+            AskWithConfirmation<T> Wrapper(IActorRef r)
+                => new(new MessageWithConfirmation<T>(entityId, msg, r));
         }
 
         /// <summary>
         /// Delivers a <see cref="MessageWithConfirmation{T}"/> to the <see cref="SendNextTo"/> actor.
         ///
-        /// The <see cref="MessageWithConfirmation{T}.ReplyTo"/> actor will receive a confirmation message containing the confirmed SeqNo (long) for this message
-        /// once it's been successfully processed by the consumer.
+        /// With a durable queue, the reply actor receives <see cref="Done"/> when the message has been stored.
+        /// Otherwise it receives the per-entity sequence number when the consumer confirms delivery.
         /// </summary>
         /// <param name="msgWithConfirmation">The message and the replyTo address.</param>
         /// <remarks>
@@ -201,9 +202,9 @@ public static class ShardingProducerController
     internal sealed record StoreMessageSentReply(DurableProducerQueue.StoreMessageSentAck Ack);
 
     internal sealed record StoreMessageSentFailed<T>(DurableProducerQueue.MessageSent<T> MessageSent,
-        int Attempt);
+        int Attempt, Guid ControllerInstance);
 
-    internal sealed record StoreMessageSentCompleted<T>(DurableProducerQueue.MessageSent<T> MessageSent);
+    internal sealed record StoreMessageSentCompleted<T>(DurableProducerQueue.MessageSent<T> MessageSent, Guid ControllerInstance);
 
     internal sealed class DurableQueueTerminated
     {
@@ -272,12 +273,14 @@ public static class ShardingProducerController
         public bool Stopping { get; init; }
     };
 
+    internal readonly record struct StoredReply(IActorRef ReplyTo, bool ReturnSequenceNumber);
+
     internal readonly record struct State<T>(long CurrentSeqNr, IActorRef Producer,
-        ImmutableDictionary<string, OutState<T>> OutStates, ImmutableDictionary<long, IActorRef> ReplyAfterStore)
+        ImmutableDictionary<string, OutState<T>> OutStates, ImmutableDictionary<long, StoredReply> ReplyAfterStore)
     {
         public long BufferSize => OutStates.Values.Aggregate(0L, (acc, outState) => acc + outState.Buffered.Count);
 
         public static readonly State<T> Empty = new(0, ActorRefs.Nobody, ImmutableDictionary<string, OutState<T>>.Empty,
-            ImmutableDictionary<long, IActorRef>.Empty);
+            ImmutableDictionary<long, StoredReply>.Empty);
     }
 }

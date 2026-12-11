@@ -58,6 +58,25 @@ namespace Akka.DistributedData.Tests.LightningDb
             }
         }
 
+        [Fact(DisplayName = "Should report a failed synchronous store when LMDB rejects the key")]
+        public async Task Should_report_failure_when_LMDB_rejects_the_key()
+        {
+            var directory = Directory.CreateTempSubdirectory("akka-lmdb-rejected-key-");
+            try
+            {
+                await using var kit = new TestKit.Xunit.TestKit(StoreConfig(directory, "off"), output: _output);
+                var probe = kit.CreateTestProbe();
+                var store = await StartStoreAsync(kit, probe);
+                var reply = new StoreReply("stored", "failed", probe.Ref);
+                probe.Send(store, new Store(string.Empty, new DurableDataEnvelope(GCounter.Empty), reply));
+                await probe.ExpectMsgAsync("failed", ReplyTimeout);
+            }
+            finally
+            {
+                directory.Delete(recursive: true);
+            }
+        }
+
         [Theory(DisplayName = "Should_WriteFramedRecords_When_TheSerializerWritesDirectlyToTheBuffer")]
         [InlineData(false, true, false)]
         [InlineData(true, false, false)]
@@ -105,7 +124,9 @@ namespace Akka.DistributedData.Tests.LightningDb
                 if (flushOnShutdown)
                 {
                     // Leave the virtual timer pending so only PostStop can flush this write.
-                    await kit.ShutdownAsync(ReplyTimeout, verifySystemShutdown: true);
+                    probe.Watch(store);
+                    kit.Sys.Stop(store);
+                    await probe.ExpectTerminatedAsync(store, ReplyTimeout);
                 }
                 else if (writeBehind)
                 {

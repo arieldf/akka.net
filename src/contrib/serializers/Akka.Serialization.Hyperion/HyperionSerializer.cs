@@ -79,25 +79,25 @@ namespace Akka.Serialization
                 Settings = settingsSetup.ApplySettings(Settings);
             }
 
-            var surrogates = settings.Surrogates.ToList();
+            var surrogates = Settings.Surrogates.ToList();
             surrogates.Add(Surrogate
                 .Create<ISurrogated, ISurrogate>(
                     from => from.ToSurrogate(system),
                     to => to.FromSurrogate(system)));
             
-            var provider = CreateKnownTypesProvider(system, settings.KnownTypesProvider);
+            var provider = CreateKnownTypesProvider(system, Settings.KnownTypesProvider);
 
             _serializer =
                 new HySerializer(new SerializerOptions(
-                    versionTolerance: settings.VersionTolerance,
-                    preserveObjectReferences: settings.PreserveObjectReferences,
+                    versionTolerance: Settings.VersionTolerance,
+                    preserveObjectReferences: Settings.PreserveObjectReferences,
                     surrogates: surrogates,
                     serializerFactories: null,
                     knownTypes: provider.GetKnownTypes(),
                     ignoreISerializable:true,
-                    packageNameOverrides: settings.PackageNameOverrides,
-                    disallowUnsafeTypes: settings.DisallowUnsafeType,
-                    typeFilter: settings.TypeFilter));
+                    packageNameOverrides: Settings.PackageNameOverrides,
+                    disallowUnsafeTypes: Settings.DisallowUnsafeType,
+                    typeFilter: Settings.TypeFilter));
         }
 
         /// <summary>

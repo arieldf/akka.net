@@ -130,8 +130,8 @@ namespace Akka.Persistence.Snapshot
                         case DeleteSnapshot del:
                             var snapshot = Storage.Snapshots.FirstOrDefault(x =>
                                 x.PersistenceId == del.PersistenceId
-                                && (del.SequenceNr <= 0 || del.SequenceNr == long.MaxValue || x.SequenceNr == del.SequenceNr)
-                                && (del.Timestamp == DateTime.MinValue.Ticks || del.Timestamp == DateTime.MaxValue.Ticks || x.Timestamp == del.Timestamp));
+                                && x.SequenceNr == del.SequenceNr
+                                && (del.Timestamp == SnapshotMetadata.TimestampNotSpecified.Ticks || x.Timestamp == del.Timestamp));
                             if (snapshot != null)
                                 Storage.Snapshots = Storage.Snapshots.Remove(snapshot);
                             break;
@@ -187,9 +187,8 @@ namespace Akka.Persistence.Snapshot
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static Func<SnapshotEntry, bool> CreateRangeFilter(string persistenceId, SnapshotSelectionCriteria criteria)
         {
-            return (x => x.PersistenceId == persistenceId &&
-            (criteria.MaxSequenceNr <= 0 || criteria.MaxSequenceNr == long.MaxValue || x.SequenceNr <= criteria.MaxSequenceNr) &&
-            (criteria.MaxTimeStamp == DateTime.MinValue || criteria.MaxTimeStamp == DateTime.MaxValue || x.Timestamp <= criteria.MaxTimeStamp.Ticks));
+            return x => x.PersistenceId == persistenceId &&
+                        criteria.IsMatch(x.SequenceNr, new DateTime(x.Timestamp, DateTimeKind.Utc));
         }
 
         private static SnapshotEntry ToSnapshotEntry(SnapshotMetadata metadata, object snapshot)

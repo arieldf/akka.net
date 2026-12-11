@@ -5,6 +5,8 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using Akka.Actor;
@@ -18,7 +20,6 @@ namespace Akka.Dispatch.MessageQueues
     public class UnboundedPriorityMessageQueue : BlockingMessageQueue, IUnboundedDequeBasedMessageQueueSemantics
     {
         private readonly ListPriorityQueue _prioQueue;
-        // doesn't need to be threadsafe - only called from within actor
         private readonly Stack<Envelope> _prependBuffer = new();
 
         /// <summary>
@@ -39,7 +40,7 @@ namespace Akka.Dispatch.MessageQueues
         /// </remarks>
         protected override int LockedCount
         {
-            get { return _prioQueue.Count(); }
+            get { return _prependBuffer.Count + _prioQueue.Count(); }
         }
 
         /// <summary>
@@ -81,7 +82,8 @@ namespace Akka.Dispatch.MessageQueues
 
         public void EnqueueFirst(Envelope envelope)
         {
-            _prependBuffer.Push(envelope);
+            lock (SyncRoot)
+                _prependBuffer.Push(envelope);
         }
     }
 }

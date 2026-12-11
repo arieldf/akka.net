@@ -38,11 +38,8 @@ namespace Akka.Streams.Implementation.IO
         {
             private const string BindShutdownTimer = "BindTimer";
 
-            // This counter tracks the number of connection flows awaiting initialization, not
-            // ids, so it must start at 0, matching JVM Akka's `new AtomicLong()`. Seeded at -1
-            // (the id-generator default), the idle fast path in UnbindCompleted() below can
-            // never fire, and every graceful Unbind() waits out the full BindShutdownTimer.
-            private readonly AtomicCounterLong _connectionFlowsAwaitingInitialization = new(0);
+            private int _connectionFlowsAwaitingInitialization;
+            private readonly Action _connectionFlowInitialized;
             private readonly ConnectionSourceStage _stage;
             private IActorRef _listener;
             private readonly TaskCompletionSource<StreamTcp.ServerBinding> _bindingPromise;
@@ -55,6 +52,11 @@ namespace Akka.Streams.Implementation.IO
             {
                 _stage = stage;
                 _bindingPromise = bindingPromise;
+                _connectionFlowInitialized = GetAsyncCallback(() =>
+                {
+                    if (--_connectionFlowsAwaitingInitialization == 0 && IsTimerActive(BindShutdownTimer))
+                        CompleteStage();
+                });
 
                 SetHandler(_stage._out, this);
             }
@@ -77,7 +79,7 @@ namespace Akka.Streams.Implementation.IO
             {
                 if (Log.IsDebugEnabled)
                 {
-                    var endpoint = (IPEndPoint)_stage._endpoint;
+                    var endpoint = _stage._endpoint;
                     if (cause is SubscriptionWithCancelException.NonFailureCancellation)
                         Log.Debug("Unbinding from {0} because downstream cancelled stream", endpoint);
                     else
@@ -89,14 +91,14 @@ namespace Akka.Streams.Implementation.IO
 
             private StreamTcp.IncomingConnection ConnectionFor(Tcp.Connected connected, IActorRef connection)
             {
-                _connectionFlowsAwaitingInitialization.IncrementAndGet();
+                _connectionFlowsAwaitingInitialization++;
 
                 var tcpFlow =
                     Flow.FromGraph(new IncomingConnectionStage(connection, connected.RemoteAddress, _stage._halfClose))
                     .Via(new Detacher<ReadOnlySequence<byte>>()) // must read ahead for proper completions
                     .MapMaterializedValue(unit =>
                     {
-                        _connectionFlowsAwaitingInitialization.DecrementAndGet();
+                        _connectionFlowInitialized();
                         return unit;
                     });
 
@@ -121,7 +123,7 @@ namespace Akka.Streams.Implementation.IO
             private void UnbindCompleted()
             {
                 StageActor.Unwatch(_listener);
-                if (_connectionFlowsAwaitingInitialization.Current == 0)
+                if (_connectionFlowsAwaitingInitialization == 0)
                     CompleteStage();
                 else
                     ScheduleOnce(BindShutdownTimer, _stage._bindShutdownTimeout);
@@ -497,7 +499,7 @@ namespace Akka.Streams.Implementation.IO
                         if (cause is SubscriptionWithCancelException.NonFailureCancellation)
                         {
                             if(Log.IsDebugEnabled)
-                                Log.Debug("Closing connection from {0} because downstream cancelled stream without failure", (IPEndPoint)_remoteAddress);
+                                Log.Debug("Closing connection from {0} because downstream cancelled stream without failure", _remoteAddress);
                             if (IsClosed(_bytesIn))
                             {
                                 // A write that is still outstanding/buffered must be flushed
@@ -515,7 +517,7 @@ namespace Akka.Streams.Implementation.IO
                         else
                         {
                             if(Log.IsDebugEnabled)
-                                Log.Debug(cause, "Aborting connection from {0} because of downstream failure", (IPEndPoint)_remoteAddress);
+                                Log.Debug(cause, "Aborting connection from {0} because of downstream failure", _remoteAddress);
                             // Abort tears the connection down immediately; any buffered/in-flight
                             // write is intentionally dropped here (matches Pekko -- there is no
                             // flush-on-abort) same as onUpstreamFailure below.

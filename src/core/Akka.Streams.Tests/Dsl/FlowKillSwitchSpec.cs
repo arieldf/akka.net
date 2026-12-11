@@ -130,6 +130,29 @@ namespace Akka.Streams.Tests.Dsl
 
         #region shared kill switch
 
+        [Fact(DisplayName = nameof(Should_ReleaseCompletedFlow_WhileSharedSwitchRemainsOpen))]
+        public async Task Should_ReleaseCompletedFlow_WhileSharedSwitchRemainsOpen()
+        {
+            var killSwitch = KillSwitches.Shared("release-completed");
+            var reference = await RunFlow(killSwitch);
+            await AwaitAssertAsync(() =>
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+                Assert.False(reference.IsAlive);
+            });
+            GC.KeepAlive(killSwitch);
+        }
+
+        private async Task<WeakReference> RunFlow(SharedKillSwitch killSwitch)
+        {
+            var flow = killSwitch.Flow<int>();
+            var reference = new WeakReference(flow);
+            await Source.Single(1).Via(flow).RunWith(Sink.Ignore<int>(), Materializer);
+            return reference;
+        }
+
         [Fact]
         public async Task A_SharedKillSwitch_must_stop_a_stream_if_requested()
         {

@@ -223,6 +223,18 @@ namespace Akka.Tests.Actor
             await ExpectMsgAsync("C");
         }
 
+#nullable enable
+        [Fact(DisplayName = "An unknown starting phase leaves coordinated shutdown available")]
+        public async Task Should_StillTerminate_When_FirstRunNamesAnUnknownPhase()
+        {
+            var shutdown = CoordinatedShutdown.Get(Sys);
+            Assert.Throws<ArgumentException>(() => { _ = shutdown.Run(customReason, "misspelled"); });
+            Assert.Null(shutdown.ShutdownReason);
+            await Sys.Terminate().WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.True(Sys.WhenTerminated.IsCompletedSuccessfully);
+        }
+#nullable restore
+
         [Fact]
         public async Task CoordinatedShutdown_must_run_from_given_phase()
         {
@@ -324,6 +336,44 @@ namespace Akka.Tests.Actor
             await ExpectMsgAsync("C");
         }
 
+#nullable enable
+        [Fact(DisplayName = "A shutdown deadline includes synchronous work in a task factory")]
+        public async Task Should_AdvanceAfterDeadline_When_TaskFactoryIsStillRunning()
+        {
+            var shutdown = new CoordinatedShutdown(ExtSys, new Dictionary<string, Phase>
+            {
+                ["blocking"] = new Phase(ImmutableHashSet<string>.Empty, TimeSpan.FromMilliseconds(200), true),
+                ["next"] = Phase("blocking")
+            });
+            var next = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var release = new System.Threading.ManualResetEventSlim();
+            var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            shutdown.AddTask("blocking", "synchronous", () =>
+            {
+                try { release.Wait(TimeSpan.FromSeconds(10)); }
+                finally { finished.TrySetResult(); }
+                return TaskEx.Completed;
+            });
+            shutdown.AddTask("next", "observe", () =>
+            {
+                next.TrySetResult();
+                return TaskEx.Completed;
+            });
+            var run = Task.Run(() => shutdown.Run(customReason));
+            try
+            {
+                await next.Task.WaitAsync(TimeSpan.FromSeconds(4));
+                Assert.False(finished.Task.IsCompleted);
+            }
+            finally
+            {
+                release.Set();
+                await finished.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            }
+            await run.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+#nullable restore
+
         [Fact]
         public async Task CoordinatedShutdown_must_abort_if_recover_is_off()
         {
@@ -401,6 +451,22 @@ namespace Akka.Tests.Actor
                     { "c", new Phase(ImmutableHashSet<string>.Empty.Add("a").Add("b"), TimeSpan.FromSeconds(10), false)},
                 });
         }
+
+#nullable enable
+        [Fact(DisplayName = "Normal process exit uses the coordinated shutdown reason")]
+        public async Task Should_UseReasonExitCode_When_ActorSystemTerminatesNormally()
+        {
+            var shutdown = new CoordinatedShutdown(ExtSys, new Dictionary<string, Phase>
+            {
+                [PhaseActorSystemTerminate] = EmptyPhase
+            });
+            var status = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+            InitPhaseActorSystemTerminate(Sys, ConfigurationFactory.ParseString("exit-clr=on"), shutdown,
+                code => status.TrySetResult(code));
+            await shutdown.Run(customReason).WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(customReason.ExitCode, await status.Task.WaitAsync(TimeSpan.FromSeconds(2)));
+        }
+#nullable restore
 
         [Fact]
         public async Task CoordinatedShutdown_must_terminate_ActorSystem()

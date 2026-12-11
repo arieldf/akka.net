@@ -49,22 +49,7 @@ namespace Akka.IO
                             {
                                 var resolved = Dns.ResolveName(dns.Host, Context.System, Self);
                                 if (resolved != null)
-                                {
-                                    try
-                                    {
-                                        _pendingSend = new Send(_pendingSend.Payload, new IPEndPoint(resolved.Addr, dns.Port), _pendingSend.Ack);
-                                        DoSend();
-                                    }
-                                    catch (Exception ex)
-                                    {
-                                        Sender.Tell(new CommandFailed(send));
-                                        _log.Debug("Failure while sending UDP datagram to remote address [{0}]: {1}",
-                                            send.Target, ex);
-                                        _retriedSend = false;
-                                        _pendingSend = null;
-                                        _pendingCommander = null;
-                                    }
-                                }
+                                    SendResolved(resolved, dns);
                             }
                             else
                             {
@@ -79,6 +64,10 @@ namespace Akka.IO
 
                         return true;
                     }
+                case Dns.Resolved resolved when _pendingSend?.Target is DnsEndPoint target &&
+                                                string.Equals(target.Host, resolved.Name, StringComparison.OrdinalIgnoreCase):
+                    SendResolved(resolved, target);
+                    return true;
                 case SocketSent sent:
                     {
                         if (sent.SocketError == SocketError.Success)
@@ -111,13 +100,34 @@ namespace Akka.IO
             }
         }
 
-        private void DoSend()
+        private void SendResolved(Dns.Resolved resolved, DnsEndPoint target)
+        {
+            var send = _pendingSend;
+            var commander = _pendingCommander;
+            try
+            {
+                DoSend(new IPEndPoint(resolved.Addr, target.Port));
+            }
+            catch (Exception cause)
+            {
+                commander.Tell(new CommandFailed(send));
+                _log.Debug("Failure while sending UDP datagram to remote address [{0}]: {1}", target, cause);
+            }
+            finally
+            {
+                _pendingSend = null;
+                _pendingCommander = null;
+                _retriedSend = false;
+            }
+        }
+
+        private void DoSend(EndPoint target = null)
         {
             try
             {
                 var data = _pendingSend.Payload;
 
-                var bytesWritten = Socket.SendTo(data.Span, _pendingSend.Target);
+                var bytesWritten = Socket.SendTo(data.Span, target ?? _pendingSend.Target);
                 if (Udp.Setting.TraceLogging)
                     _log.Debug("Wrote [{0}] bytes to socket", bytesWritten);
 

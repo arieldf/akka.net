@@ -54,7 +54,17 @@ namespace Akka.DistributedData
             DoneWhenRemainingSize = GetDoneWhenRemainingSize();
         }
 
-        protected bool IsDone => _gotLocalStoreReply && (Remaining.Count <= DoneWhenRemainingSize || (Remaining.Except(_gotNackFrom).Count == 0) || NotEnoughNodes);
+        private bool HasEnoughAcks
+        {
+            get
+            {
+                var localAcknowledged = _gotLocalStoreReply && !_gotNackFrom.Contains(_selfUniqueAddress.Address);
+                var missing = Remaining.Count + (localAcknowledged ? 0 : 1);
+                return missing <= DoneWhenRemainingSize;
+            }
+        }
+
+        protected bool IsDone => _gotLocalStoreReply && (HasEnoughAcks || (Remaining.Except(_gotNackFrom).Count == 0) || NotEnoughNodes);
 
         protected bool NotEnoughNodes => DoneWhenRemainingSize < 0 || Nodes.Count < DoneWhenRemainingSize;
 
@@ -120,6 +130,7 @@ namespace Akka.DistributedData
                     return true;
 
                 case UpdateSuccess _:
+                case DeleteSuccess _:
                     _gotLocalStoreReply = true;
                     if (IsDone) Reply(isTimeout: false);
                     return true;
@@ -160,7 +171,7 @@ namespace Akka.DistributedData
             var notEnoughNodes = NotEnoughNodes;
             var isDelete = _envelope.Data is DeletedData;
             var done = DoneWhenRemainingSize;
-            var isSuccess = Remaining.Count <= DoneWhenRemainingSize && !notEnoughNodes;
+            var isSuccess = HasEnoughAcks && !notEnoughNodes;
             Log.Debug("write acks remaining: {0}, done when: {1}", Remaining.Count, done);
             var isTimeoutOrNotEnoughNodes = isTimeout || notEnoughNodes || _gotNackFrom.IsEmpty;
 

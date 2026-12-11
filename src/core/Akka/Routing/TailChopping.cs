@@ -66,6 +66,7 @@ namespace Akka.Routing
     /// The first response is used and the remaining are discarded. If the none of the routees respond within a specified time limit,
     /// a timeout failure occurs.
     /// </summary>
+#nullable enable
     internal sealed class TailChoppingRoutee : Routee
     {
         private readonly Routee[] _routees;
@@ -115,36 +116,35 @@ namespace Akka.Routing
             }
             else
             {
-                _scheduler.Advanced.ScheduleRepeatedly(TimeSpan.Zero, _interval, async () =>
+                async Task SendNext()
                 {
                     var currentIndex = routeeIndex.GetAndIncrement();
-                    if (currentIndex >= routees.Length)
+                    if (currentIndex >= routees.Length || completion.Task.IsCompleted)
                         return;
 
                     try
                     {
+                        var response = await routees[currentIndex].Ask(message, _within).ConfigureAwait(false);
+                        completion.TrySetResult(response);
+                    }
+                    catch (Exception e) when (e is AskTimeoutException or OperationCanceledException)
+                    {
+                        completion.TrySetResult(new Status.Failure(new AskTimeoutException($"Ask timed out on {sender} after {_within}")));
+                    }
+                    catch (Exception e)
+                    {
+                        completion.TrySetResult(new Status.Failure(e));
+                    }
+                }
 
-                        completion.TrySetResult(
-                            await (routees[currentIndex].Ask(message, _within)).ConfigureAwait(false));
-                    }
-                    catch (AskTimeoutException)
-                    {
-                        completion.TrySetResult(
-                            new Status.Failure(
-                                new AskTimeoutException($"Ask timed out on {sender} after {_within}")));
-                    }
-                    catch (TaskCanceledException)
-                    {
-                        completion.TrySetResult(
-                            new Status.Failure(
-                                new AskTimeoutException($"Ask timed out on {sender} after {_within}")));
-                    }
-                }, cancelable);
+                _scheduler.Advanced.ScheduleRepeatedly(TimeSpan.Zero, _interval, () => { _ = SendNext(); }, cancelable);
             }
 
             completion.Task.PipeTo(sender);
         }
     }
+
+#nullable restore
 
     /// <summary>
     /// This class represents a <see cref="Pool"/> router that sends messages to a <see cref="Routee"/> determined using tail-chopping.

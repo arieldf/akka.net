@@ -40,7 +40,7 @@ namespace Akka.Actor
 
             var phases = CoordinatedShutdown.PhasesFromConfig(conf);
             var coord = new CoordinatedShutdown(system, phases);
-            CoordinatedShutdown.InitPhaseActorSystemTerminate(system, conf, coord);
+            CoordinatedShutdown.InitPhaseActorSystemTerminate(system, conf, coord, Environment.Exit);
             CoordinatedShutdown.InitClrHook(system, conf, coord);
             return coord;
         }
@@ -427,6 +427,12 @@ namespace Akka.Actor
         /// </remarks>
         public Task<Done> Run(Reason reason, string fromPhase = null)
         {
+#nullable enable
+            ArgumentNullException.ThrowIfNull(reason);
+            if (fromPhase != null && !_knownPhases.Contains(fromPhase))
+                throw new ArgumentException($"Unknown coordinated shutdown phase [{fromPhase}].", nameof(fromPhase));
+#nullable restore
+
             if (_runStarted.CompareAndSet(null, reason))
             {
                 Log.Info("CoordinatedShutdown invoked due to [Reason:{Reason}]. Exiting with [ExitCode:{ExitCode}].", reason.GetType(), reason.ExitCode);
@@ -453,39 +459,24 @@ namespace Akka.Actor
 
                         // note that tasks within same phase are performed in parallel
                         var recoverEnabled = Phases[phase].Recover;
+#nullable enable
                         var result = Task.WhenAll(phaseTasks.Select(x =>
+                        {
+                            var (taskName, runTask) = x;
+                            // A callback can do synchronous work before it hands us its Task.
+                            // Dispatch each callback independently so the deadline and its siblings can run.
+                            var task = Task.Run(runTask);
+                            if (!recoverEnabled)
+                                return task;
+
+                            return task.ContinueWith(tr =>
                             {
-                                var taskName = x.Item1;
-                                var task = x.Item2;
-                                try
-                                {
-                                    // need to begin execution of task
-                                    var r = task();
-
-                                    if (recoverEnabled)
-                                    {
-                                        return r.ContinueWith(tr =>
-                                        {
-                                            if (tr.IsCanceled || tr.IsFaulted)
-                                                Log.Warning("Task [{0}] failed in phase [{1}]: {2}", taskName, phase, tr.Exception?.Flatten().Message);
-                                            return Done.Instance;
-                                        }, TaskScheduler.Default);
-                                    }
-
-                                    return r;
-                                }
-                                catch (Exception ex)
-                                {
-                                    // in case task.Start() throws
-                                    if (recoverEnabled)
-                                    {
-                                        Log.Warning("Task [{0}] failed in phase [{1}]: {2}", taskName, phase, ex.Message);
-                                        return TaskEx.Completed;
-                                    }
-
-                                    return TaskEx.FromException<Done>(ex);
-                                }
-                            }))
+                                if (tr.IsCanceled || tr.IsFaulted)
+                                    Log.Warning("Task [{0}] failed in phase [{1}]: {2}", taskName, phase, tr.Exception?.Flatten().Message);
+                                return Done.Instance;
+                            }, TaskScheduler.Default);
+                        }))
+#nullable restore
                             .ContinueWith(tr =>
                             {
                                 // forces downstream error propagation if recover is disabled
@@ -661,7 +652,9 @@ namespace Akka.Actor
         /// <param name="system">The actor system for this extension.</param>
         /// <param name="conf">The HOCON configuration.</param>
         /// <param name="coord">The <see cref="CoordinatedShutdown"/> plugin instance.</param>
-        internal static void InitPhaseActorSystemTerminate(ActorSystem system, Config conf, CoordinatedShutdown coord)
+        /// <param name="exitProcess">Exits the current process with the shutdown reason's status code.</param>
+#nullable enable
+        internal static void InitPhaseActorSystemTerminate(ActorSystem system, Config conf, CoordinatedShutdown coord, Action<int> exitProcess)
         {
             var terminateActorSystem = system.Settings.CoordinatedShutdownTerminateActorSystem;
             var exitClr = conf.GetBoolean("exit-clr", false);
@@ -681,7 +674,7 @@ namespace Akka.Actor
                         {
                             if (!system.WhenTerminated.Wait(timeout) && !coord._runningClrHook)
                             {
-                                Environment.Exit(coord.ShutdownReason?.ExitCode ?? 0);
+                                exitProcess(coord.ShutdownReason?.ExitCode ?? 0);
                             }
                         });
                     }
@@ -692,7 +685,7 @@ namespace Akka.Actor
                         {
                             if (exitClr && !coord._runningClrHook)
                             {
-                                Environment.Exit(0);
+                                exitProcess(coord.ShutdownReason?.ExitCode ?? 0);
                             }
 
                             return Done.Instance;
@@ -700,7 +693,7 @@ namespace Akka.Actor
                     }
                     else if (exitClr)
                     {
-                        Environment.Exit(coord.ShutdownReason?.ExitCode ?? 0);
+                        exitProcess(coord.ShutdownReason?.ExitCode ?? 0);
                         return TaskEx.Completed;
                     }
                     else
@@ -710,6 +703,8 @@ namespace Akka.Actor
                 });
             }
         }
+
+#nullable restore
 
         /// <summary>
         /// Initializes the CLR hook for handling process termination signals.

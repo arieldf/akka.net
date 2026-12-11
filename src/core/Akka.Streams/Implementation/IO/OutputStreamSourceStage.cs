@@ -8,11 +8,10 @@
 using System;
 using System.Buffers;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Akka.Dispatch;
 using Akka.Streams.Implementation.Stages;
 using Akka.Streams.Stage;
 using Akka.Util;
@@ -65,200 +64,67 @@ namespace Akka.Streams.Implementation.IO
             }
         }
 
-        /// <summary>
-        /// Marker for whether the source stage can still deliver data downstream.
-        /// </summary>
-        internal interface IDownstreamStatus
-        {
-        }
-
-        /// <summary>
-        /// Indicates that downstream has not canceled the source.
-        /// </summary>
-        internal sealed class Ok : IDownstreamStatus
-        {
-            /// <summary>
-            /// The shared active downstream status.
-            /// </summary>
-            public static readonly Ok Instance = new();
-
-            private Ok()
-            {
-            }
-        }
-
-        /// <summary>
-        /// Indicates that downstream canceled the source.
-        /// </summary>
-        internal sealed class Canceled : IDownstreamStatus
-        {
-            /// <summary>
-            /// The shared canceled downstream status.
-            /// </summary>
-            public static readonly Canceled Instance = new();
-
-            private Canceled()
-            {
-            }
-        }
-
-        /// <summary>
-        /// Provides asynchronous stage callbacks used by the materialized output-stream adapter.
-        /// </summary>
-        internal interface IStageWithCallback
-        {
-            /// <summary>
-            /// Sends a flush or close request to the stage.
-            /// </summary>
-            /// <param name="msg">The adapter request to deliver.</param>
-            /// <returns>A task completed when the stage acknowledges the request.</returns>
-            Task WakeUp(IAdapterToStageMessage msg);
-        }
-
-        private sealed class Logic : OutGraphStageLogic, IStageWithCallback
+        private sealed class Logic : OutGraphStageLogic
         {
             private readonly OutputStreamSourceStage _stage;
-            private readonly AtomicReference<IDownstreamStatus> _downstreamStatus;
-            private readonly string _dispatcherId;
-            private readonly Action<(IAdapterToStageMessage, TaskCompletionSource<NotUsed>)> _upstreamCallback;
-            private readonly OnPullRunnable _pullTask;
-            private readonly CancellationTokenSource _cancellation = new();
-            private BlockingCollection<ReadOnlySequence<byte>> _dataQueue;
-            private TaskCompletionSource<NotUsed> _flush;
-            private TaskCompletionSource<NotUsed> _close;
-            private MessageDispatcher _dispatcher;
+            private readonly BlockingCollection<ReadOnlySequence<byte>> _dataQueue;
+            private readonly CancellationTokenSource _stopped = new();
+            private readonly List<TaskCompletionSource<NotUsed>> _acknowledgements = new();
+            private readonly Action<(IAdapterToStageMessage Request, TaskCompletionSource<NotUsed> Reply)> _request;
+            private bool _closing;
 
-            public Logic(OutputStreamSourceStage stage, BlockingCollection<ReadOnlySequence<byte>> dataQueue,
-                AtomicReference<IDownstreamStatus> downstreamStatus, string dispatcherId) : base(stage.Shape)
+            public Logic(OutputStreamSourceStage stage, BlockingCollection<ReadOnlySequence<byte>> dataQueue)
+                : base(stage.Shape)
             {
                 _stage = stage;
                 _dataQueue = dataQueue;
-                _downstreamStatus = downstreamStatus;
-                _dispatcherId = dispatcherId;
-
-                var downstreamCallback = GetAsyncCallback<Either<ReadOnlySequence<byte>, Exception>>(result =>
+                DataAvailable = GetAsyncCallback(OnPull);
+                _request = GetAsyncCallback<(IAdapterToStageMessage Request, TaskCompletionSource<NotUsed> Reply)>(request =>
                 {
-                    if (result.IsLeft)
-                        OnPush(result.ToLeft().Value);
-                    else
-                        FailStage(result.ToRight().Value);
+                    _closing |= request.Request is Close;
+                    _acknowledgements.RemoveAll(acknowledgement => acknowledgement.Task.IsCanceled);
+                    _acknowledgements.Add(request.Reply);
+                    AcknowledgeIfDrained();
                 });
-                _upstreamCallback =
-                    GetAsyncCallback<(IAdapterToStageMessage, TaskCompletionSource<NotUsed>)>(OnAsyncMessage);
-                _pullTask = new OnPullRunnable(downstreamCallback, dataQueue, _cancellation.Token);
                 SetHandler(_stage._out, this);
             }
 
-            public override void PreStart()
+            public Action DataAvailable { get; }
+            public CancellationToken Stopped => _stopped.Token;
+
+            public TaskCompletionSource<NotUsed> WakeUp(IAdapterToStageMessage request)
             {
-                _dispatcher = ActorMaterializerHelper.Downcast(Materializer).System.Dispatchers.Lookup(_dispatcherId);
-                base.PreStart();
+                var reply = TaskEx.NonBlockingTaskCompletionSource<NotUsed>();
+                _request((request, reply));
+                return reply;
+            }
+
+            public override void OnPull()
+            {
+                if (IsAvailable(_stage._out) && _dataQueue.TryTake(out var data))
+                {
+                    Push(_stage._out, data);
+                    AcknowledgeIfDrained();
+                }
+            }
+
+            private void AcknowledgeIfDrained()
+            {
+                if (_acknowledgements.Count == 0 || _dataQueue.Count != 0)
+                    return;
+
+                foreach (var acknowledgement in _acknowledgements)
+                    acknowledgement.TrySetResult(NotUsed.Instance);
+                _acknowledgements.Clear();
+                if (_closing)
+                    CompleteStage();
             }
 
             public override void PostStop()
             {
-                //assuming there can be no further in messages
-                _downstreamStatus.Value = Canceled.Instance;
-                _dataQueue = null;
-                CompleteStage();
-
-                // interrupt any pending blocking take
-                _cancellation.Cancel(false);
+                _stopped.Cancel();
+                _stopped.Dispose();
                 base.PostStop();
-            }
-
-            private sealed class OnPullRunnable : IRunnable
-            {
-                private readonly Action<Either<ReadOnlySequence<byte>, Exception>> _callback;
-                private readonly BlockingCollection<ReadOnlySequence<byte>> _dataQueue;
-                private readonly CancellationToken _cancellationToken;
-
-                public OnPullRunnable(Action<Either<ReadOnlySequence<byte>, Exception>> callback,
-                    BlockingCollection<ReadOnlySequence<byte>> dataQueue, CancellationToken cancellationToken)
-                {
-                    _callback = callback;
-                    _dataQueue = dataQueue;
-                    _cancellationToken = cancellationToken;
-                }
-
-                public void Run()
-                {
-                    try
-                    {
-                        _callback(new Left<ReadOnlySequence<byte>, Exception>(_dataQueue.Take(_cancellationToken)));
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        _callback(new Left<ReadOnlySequence<byte>, Exception>(ReadOnlySequence<byte>.Empty));
-                    }
-                    catch (Exception ex)
-                    {
-                        _callback(new Right<ReadOnlySequence<byte>, Exception>(ex));
-                    }
-                }
-
-#if !NETSTANDARD
-                public void Execute()
-                {
-                    Run();
-                }
-#endif
-            }
-
-            public override void OnPull() => _dispatcher.Schedule(_pullTask);
-
-            private void OnPush(ReadOnlySequence<byte> data)
-            {
-                if (_downstreamStatus.Value is Ok)
-                {
-                    Push(_stage._out, data);
-                    SendResponseIfNeeded();
-                }
-            }
-
-            public Task WakeUp(IAdapterToStageMessage msg)
-            {
-                var p = TaskEx.NonBlockingTaskCompletionSource<NotUsed>();
-                _upstreamCallback((msg, p));
-                return p.Task;
-            }
-
-            private void OnAsyncMessage((IAdapterToStageMessage, TaskCompletionSource<NotUsed>) @event)
-            {
-                if (@event.Item1 is Flush)
-                {
-                    _flush = @event.Item2;
-                    SendResponseIfNeeded();
-                }
-                else if (@event.Item1 is Close)
-                {
-                    _close = @event.Item2;
-                    SendResponseIfNeeded();
-                }
-            }
-
-            private void UnblockUpsteam()
-            {
-                if (_flush != null)
-                {
-                    _flush.TrySetResult(NotUsed.Instance);
-                    _flush = null;
-                    return;
-                }
-
-                if (_close == null)
-                    return;
-
-                _downstreamStatus.Value = Canceled.Instance;
-                _close.TrySetResult(NotUsed.Instance);
-                _close = null;
-                CompleteStage();
-            }
-
-            private void SendResponseIfNeeded()
-            {
-                if (_downstreamStatus.Value is Canceled || _dataQueue.Count == 0)
-                    UnblockUpsteam();
             }
         }
 
@@ -302,14 +168,9 @@ namespace Akka.Streams.Implementation.IO
                 throw new ArgumentException("Buffer size must be greater than 0");
 
             var dataQueue = new BlockingCollection<ReadOnlySequence<byte>>(maxBuffer);
-            var downstreamStatus = new AtomicReference<IDownstreamStatus>(Ok.Instance);
-
-            var dispatcherId =
-                inheritedAttributes.GetAttribute(
-                    DefaultAttributes.IODispatcher.GetAttributeList<ActorAttributes.Dispatcher>().First()).Name;
-            var logic = new Logic(this, dataQueue, downstreamStatus, dispatcherId);
-            return new LogicAndMaterializedValue<Stream>(logic,
-                new OutputStreamAdapter(dataQueue, downstreamStatus, logic, _writeTimeout));
+            var logic = new Logic(this, dataQueue);
+            return new LogicAndMaterializedValue<Stream>(logic, new OutputStreamAdapter(
+                dataQueue, logic.DataAvailable, logic.WakeUp, logic.Stopped, _writeTimeout));
         }
     }
 
@@ -364,74 +225,78 @@ namespace Akka.Streams.Implementation.IO
 
         #endregion
 
-        private static readonly Exception PublisherClosedException =
-            new IOException("Reactive stream is terminated, no writes are possible");
-
         private readonly BlockingCollection<ReadOnlySequence<byte>> _dataQueue;
-        private readonly AtomicReference<IDownstreamStatus> _downstreamStatus;
-        private readonly IStageWithCallback _stageWithCallback;
+        private readonly Action _dataAvailable;
+        private readonly Func<IAdapterToStageMessage, TaskCompletionSource<NotUsed>> _request;
+        private readonly CancellationToken _stopped;
         private readonly TimeSpan _writeTimeout;
-        private bool _isActive = true;
-        private bool _isPublisherAlive = true;
+        private bool _closed;
 
-        /// <summary>
-        /// Creates an adapter that queues writes and sends flush and close requests to the source stage.
-        /// </summary>
-        /// <param name="dataQueue">The bounded queue of byte sequences to publish.</param>
-        /// <param name="downstreamStatus">The current downstream cancellation status.</param>
-        /// <param name="stageWithCallback">The callback used to notify the stage of flush and close requests.</param>
-        /// <param name="writeTimeout">The maximum time to wait for a stage acknowledgement.</param>
-        public OutputStreamAdapter(BlockingCollection<ReadOnlySequence<byte>> dataQueue,
-            AtomicReference<IDownstreamStatus> downstreamStatus,
-            IStageWithCallback stageWithCallback, TimeSpan writeTimeout)
+        internal OutputStreamAdapter(BlockingCollection<ReadOnlySequence<byte>> dataQueue,
+            Action dataAvailable, Func<IAdapterToStageMessage, TaskCompletionSource<NotUsed>> request,
+            CancellationToken stopped, TimeSpan writeTimeout)
         {
             _dataQueue = dataQueue;
-            _downstreamStatus = downstreamStatus;
-            _stageWithCallback = stageWithCallback;
+            _dataAvailable = dataAvailable;
+            _request = request;
+            _stopped = stopped;
             _writeTimeout = writeTimeout;
         }
 
-        private void Send(Action sendAction)
+        private void EnsureOpen()
         {
-            if (_isActive)
-            {
-                if (_isPublisherAlive)
-                    sendAction();
-                else
-                    throw PublisherClosedException;
-            }
-            else
-                throw new IOException("OutputStream is closed");
+            if (_closed || _stopped.IsCancellationRequested)
+                throw new IOException("Output stream is closed");
         }
 
-        private void SendData(ReadOnlySequence<byte> data) => Send(() =>
+        private void SendData(ReadOnlySequence<byte> data)
         {
-            _dataQueue.Add(data);
-
-            if (_downstreamStatus.Value is Canceled)
+            EnsureOpen();
+            if (!_dataQueue.TryAdd(data))
             {
-                _isPublisherAlive = false;
-                throw PublisherClosedException;
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(_stopped);
+                deadline.CancelAfter(_writeTimeout);
+                try
+                {
+                    _dataQueue.Add(data, deadline.Token);
+                }
+                catch (OperationCanceledException ex)
+                {
+                    throw new IOException(_stopped.IsCancellationRequested
+                        ? "Output stream is closed"
+                        : "Timed out waiting for output stream buffer space", ex);
+                }
             }
-        });
+            _dataAvailable();
+        }
 
-
-        private void SendMessage(IAdapterToStageMessage msg, bool handleCancelled = true) => Send(() =>
+        private void SendMessage(IAdapterToStageMessage request)
         {
-            _stageWithCallback.WakeUp(msg).Wait(_writeTimeout);
-            if (_downstreamStatus.Value is Canceled && handleCancelled)
+            var reply = _request(request);
+            try
             {
-                //Publisher considered to be terminated at earliest convenience to minimize messages sending back and forth
-                _isPublisherAlive = false;
-                throw PublisherClosedException;
+                reply.Task.WaitAsync(_writeTimeout, _stopped).GetAwaiter().GetResult();
             }
-        });
-
+            catch (TimeoutException ex)
+            {
+                reply.TrySetCanceled();
+                throw new IOException("Timed out waiting for buffered output to drain", ex);
+            }
+            catch (OperationCanceledException ex)
+            {
+                if (request is not OutputStreamSourceStage.Close)
+                    throw new IOException("Output stream is closed", ex);
+            }
+        }
 
         /// <summary>
         /// Requests a flush and waits up to the configured timeout for the stage to acknowledge it.
         /// </summary>
-        public override void Flush() => SendMessage(OutputStreamSourceStage.Flush.Instance);
+        public override void Flush()
+        {
+            EnsureOpen();
+            SendMessage(OutputStreamSourceStage.Flush.Instance);
+        }
 
         /// <summary>
         /// Copies the requested byte range into a new sequence and queues it for emission by the source.
@@ -454,8 +319,11 @@ namespace Akka.Streams.Implementation.IO
         protected override void Dispose(bool disposing)
         {
             base.Dispose(disposing);
-            SendMessage(OutputStreamSourceStage.Close.Instance, false);
-            _isActive = false;
+            if (!disposing || _closed)
+                return;
+            _closed = true;
+            if (!_stopped.IsCancellationRequested)
+                SendMessage(OutputStreamSourceStage.Close.Instance);
         }
 
         /// <summary>

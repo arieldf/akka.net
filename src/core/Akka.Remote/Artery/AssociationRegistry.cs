@@ -1043,7 +1043,7 @@ namespace Akka.Remote.Artery
         /// Retain them for one handshake-timeout window from the first enqueue attempt, never renewed by
         /// a failed stream returning the same envelope. A replacement UID retires the old notice.
         /// Also checked after handshake, before encoding, since reconnect may discover that UID.
-        /// Reliable envelopes already held downstream are also filtered for a quarantined current UID.
+        /// Reliable envelopes already held downstream are also filtered for a quarantined or replaced peer.
         /// </summary>
         public bool ShouldSendControl(IOutboundEnvelope element)
         {
@@ -1052,6 +1052,8 @@ namespace Akka.Remote.Artery
             if (element.Message is SystemMessageEnvelope)
             {
                 var association = CurrentState;
+                if (element is SequencedOutboundEnvelope numbered && numbered.Incarnation != association.Incarnation)
+                    return false;
                 return !(association.UniqueRemoteAddress is { } current && association.IsQuarantined(current.Uid));
             }
             if (element.Message is not ArteryQuarantined notification)

@@ -8,6 +8,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -39,7 +40,17 @@ public sealed class DefaultLogFormatSpec : TestKit.Xunit2.TestKit
     {
         protected override void Log(object message)
         {
-            base.Log(message); // log first, just so we can be sure it's hit STDOUT
+            // Golden files use invariant formatting, including when a dispatcher emits the log.
+            var originalCulture = CultureInfo.CurrentCulture;
+            try
+            {
+                CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+                base.Log(message);
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = originalCulture;
+            }
             if (message is LogEvent e)
             {
                 _events.Add(e);
@@ -131,7 +142,7 @@ public sealed class DefaultLogFormatSpec : TestKit.Xunit2.TestKit
             // Positional properties (old style)
             Sys.Log.Warning("Processing item {0} of {1}", 5, 10);
 
-            // Mixed types - use F2 instead of C for culture-independent output
+            // Mixed types and a fixed-point format specifier
             Sys.Log.Info("Order total is ${Amount:F2} with {ItemCount} items", 123.45m, 3);
 
             // Edge cases
@@ -144,7 +155,7 @@ public sealed class DefaultLogFormatSpec : TestKit.Xunit2.TestKit
             Sys.Log.Debug("Path: {FilePath}, Size: {FileSize} bytes", @"C:\temp\file.txt", 1024);
 
             // Boolean and date types - use explicit date format for culture-independent output
-            Sys.Log.Info("User {Username} is active: {IsActive}, joined on {JoinDate:yyyy-MM-dd}", "john.doe", true, DateTime.Parse("2024-01-15"));
+            Sys.Log.Info("User {Username} is active: {IsActive}, joined on {JoinDate:yyyy-MM-dd}", "john.doe", true, new DateTime(2024, 1, 15));
 
             // Long strings and alignment
             Sys.Log.Debug("Request from {RemoteAddress} to endpoint {Endpoint} took {DurationMs}ms", "192.168.1.100:54321", "/api/v1/users", 250);

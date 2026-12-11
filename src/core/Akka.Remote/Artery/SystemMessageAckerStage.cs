@@ -57,13 +57,15 @@ namespace Akka.Remote.Artery
     /// </summary>
     internal sealed class SystemMessageAckerStage : GraphStage<FlowShape<IInboundEnvelope, IInboundEnvelope>>
     {
-        public SystemMessageAckerStage(IInboundContext context)
+        public SystemMessageAckerStage(IInboundContext context, Action<IInboundEnvelope>? dispatchReliable = null)
         {
             Context = context;
+            DispatchReliable = dispatchReliable;
             Shape = new FlowShape<IInboundEnvelope, IInboundEnvelope>(In, Out);
         }
 
         public IInboundContext Context { get; }
+        private Action<IInboundEnvelope>? DispatchReliable { get; }
 
         public Inlet<IInboundEnvelope> In { get; } = new("SystemMessageAcker.in");
         public Outlet<IInboundEnvelope> Out { get; } = new("SystemMessageAcker.out");
@@ -133,15 +135,22 @@ namespace Akka.Remote.Artery
 
                 if (sme.SeqNo == expected)
                 {
+                    var delivered = new InboundEnvelope(sme.Message, null, sme.RecipientPath, originUid,
+                        SerializerId: 0, Manifest: string.Empty);
+                    if (_stage.DispatchReliable is { } dispatch)
+                    {
+                        // Every connection for this peer uses the same sequence-entry lock.
+                        // Enqueue dispatch before releasing it so another connection cannot
+                        // enqueue the next accepted message first.
+                        dispatch(delivered);
+                        Pull(_stage.In);
+                    }
+                    else
+                    {
+                        Push(_stage.Out, delivered);
+                    }
+
                     SendAck(sme.AckReplyTo, expected);
-
-                    // Re-emitted as an ORDINARY-shaped envelope -- IsControl computes to false since
-                    // the inner message is not an IArteryControlMessage, so it flows straight through
-                    // ArteryRemoting.DispatchInbound's existing ordinary-message path unchanged
-                    // (that path is updated to dispatch via SendSystemMessage, not Tell, when the
-                    // resolved Message is an ISystemMessage).
-                    Push(_stage.Out, new InboundEnvelope(sme.Message, null, sme.RecipientPath, originUid, SerializerId: 0, Manifest: string.Empty));
-
                     _expectedByOriginUid[originUid] = expected + 1;
                     if (entry != null)
                         entry.Next = expected + 1;

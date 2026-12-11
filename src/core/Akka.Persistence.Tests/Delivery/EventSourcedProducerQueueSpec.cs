@@ -7,9 +7,11 @@
 
 using System;
 using System.Collections.Immutable;
+using System.Linq;
 using System.Threading.Tasks;
 using Akka.Actor;
 using Akka.Configuration;
+using Akka.Delivery.Internal;
 using Akka.Persistence.Delivery;
 using Akka.TestKit;
 using Akka.Util.Internal;
@@ -43,6 +45,38 @@ public sealed class EventSourcedProducerQueueSpec : AkkaSpec
     private string NextPersistenceId() => $"p-{_pidCounter.IncrementAndGet()}";
     public TestProbe JournalOperationsProbe { get; private set; }
     public TestProbe StateProbe { get; private set; }
+
+    [Fact(DisplayName = "Should discard incomplete chunks and reuse their sequence numbers across queue restarts")]
+    public async Task Should_DiscardPartialTail_When_DurableQueueRestarts()
+    {
+        var pid = NextPersistenceId();
+        var props = EventSourcedProducerQueue.Create<string>(pid, Sys);
+        var queue = Sys.ActorOf(props);
+        var complete = new MessageSent<string>(1, "first", false, NoQualifier, 0);
+        var partial = MessageSent<string>.FromChunked(2,
+            new ChunkedMessage(new byte[] { 0 }, true, false, 1, ""), false, NoQualifier, 0);
+        queue.Tell(new StoreMessageSent<string>(complete, StateProbe.Ref));
+        await StateProbe.ExpectMsgAsync(new StoreMessageSentAck(1));
+        queue.Tell(new StoreMessageSent<string>(partial, StateProbe.Ref));
+        await StateProbe.ExpectMsgAsync(new StoreMessageSentAck(2));
+        await queue.GracefulStop(RemainingOrDefault);
+
+        queue = Sys.ActorOf(props);
+        queue.Tell(new LoadState(StateProbe.Ref));
+        var recovered = await StateProbe.ExpectMsgAsync<State<string>>();
+        Assert.Equal(2L, recovered.CurrentSeqNr);
+        Assert.Equal(complete, Assert.Single(recovered.Unconfirmed));
+        var replacement = new MessageSent<string>(2, "next", false, NoQualifier, 0);
+        queue.Tell(new StoreMessageSent<string>(replacement, StateProbe.Ref));
+        await StateProbe.ExpectMsgAsync(new StoreMessageSentAck(2));
+        await queue.GracefulStop(RemainingOrDefault);
+
+        queue = Sys.ActorOf(props);
+        queue.Tell(new LoadState(StateProbe.Ref));
+        var replayed = await StateProbe.ExpectMsgAsync<State<string>>();
+        Assert.Equal(3L, replayed.CurrentSeqNr);
+        Assert.Equal(new[] { complete, replacement }, replayed.Unconfirmed.ToArray());
+    }
 
     [Fact]
     public async Task EventSourcedDurableProducerQueue_must_persist_MessageSent()

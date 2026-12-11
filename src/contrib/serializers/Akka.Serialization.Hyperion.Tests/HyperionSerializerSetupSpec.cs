@@ -98,7 +98,7 @@ akka.actor {
         public void SetupApplicationTest()
         {
             var surrogate = Surrogate.Create<Foo, FooSurrogate>(
-                foo => new FooSurrogate(foo.Bar),
+                foo => new FooSurrogate(foo.Bar + "-surrogate"),
                 surrogate => new Foo(surrogate.Bar));
             
             var actorSetup = ActorSystemSetup.Empty
@@ -113,6 +113,8 @@ akka.actor {
 
             settings.Surrogates.Should().BeEquivalentTo(surrogate);
             settings.KnownTypesProvider.Should().Be(typeof(CustomTypeProvider));
+            var result = serializer.FromBinary<Foo>(serializer.ToBinary(new Foo("value")));
+            result.Bar.Should().Be("value-surrogate");
             
             Shutdown(sys);
         }

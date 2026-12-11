@@ -7,6 +7,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Akka.Event;
 using FluentAssertions;
 using Xunit;
@@ -23,18 +24,18 @@ public class SemanticFormatterNullAndEdgeCaseSpecs
 
     #region Decimal Edge Cases
 
-    [Fact(DisplayName = "Should preserve trailing zeros in decimal: 1.00m → '1.00'")]
+    [Fact(DisplayName = "Should preserve both trailing zeros in a decimal")]
     public void Decimal_trailing_zeros_preserved()
     {
         var result = Formatter.Format("{Amount}", 1.00m);
-        result.Should().Be("1.00");
+        result.Should().Be(1.00m.ToString(CultureInfo.CurrentCulture));
     }
 
-    [Fact(DisplayName = "Should preserve single trailing zero in decimal: 100.0m → '100.0'")]
+    [Fact(DisplayName = "Should preserve a single trailing zero in a decimal")]
     public void Decimal_single_trailing_zero_preserved()
     {
         var result = Formatter.Format("{Amount}", 100.0m);
-        result.Should().Be("100.0");
+        result.Should().Be(100.0m.ToString(CultureInfo.CurrentCulture));
     }
 
     [Fact(DisplayName = "Should not add trailing zero for whole decimal: 100m → '100'")]
@@ -52,12 +53,24 @@ public class SemanticFormatterNullAndEdgeCaseSpecs
         result.Should().Be("null");
     }
 
-    [Fact(DisplayName = "Should render nullable decimal with value same as non-nullable")]
-    public void Nullable_decimal_with_value_same_as_non_nullable()
+    [Theory(DisplayName = "Nullable decimal values preserve scale using the current culture")]
+    [InlineData("en-US", "100.0")]
+    [InlineData("de-DE", "100,0")]
+    public void Nullable_decimal_with_value_same_as_non_nullable(string culture, string expected)
     {
-        decimal? value = 100.0m;
-        var result = Formatter.Format("{Amount}", new object[] { value });
-        result.Should().Be("100.0");
+        var original = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+            decimal? value = 100.0m;
+            Formatter.Format("{Amount}", new object[] { value }).Should().Be(expected);
+            Formatter.Format("{Amount}", value.Value).Should().Be(expected);
+            Formatter.Format("{Amount}", new LogValues<decimal?>(null)).Should().Be("null");
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = original;
+        }
     }
 
     [Fact(DisplayName = "Should apply N2 format specifier to decimal")]
@@ -247,7 +260,7 @@ public class SemanticFormatterNullAndEdgeCaseSpecs
     {
         var logValues = new LogValues<decimal>(100.0m);
         var formatted = Formatter.Format("{Amount}", logValues);
-        formatted.Should().Be("100.0");
+        formatted.Should().Be(100.0m.ToString(CultureInfo.CurrentCulture));
     }
 
     [Fact(DisplayName = "LogMessage<LogValues<T>> formats via generic path")]
@@ -288,7 +301,7 @@ public class SemanticFormatterNullAndEdgeCaseSpecs
         var result = Formatter.Format(
             "{BetType} Bet on {Selection} at {Odds} for {Stake} returns {TotalReturns} (bonus: {BonusReturns})",
             "Win", "Horse A", 5.0m, 10.0m, 50.0m, (decimal?)null);
-        result.Should().Be("Win Bet on Horse A at 5.0 for 10.0 returns 50.0 (bonus: null)");
+        result.Should().Be($"Win Bet on Horse A at {5.0m} for {10.0m} returns {50.0m} (bonus: null)");
     }
 
     #endregion

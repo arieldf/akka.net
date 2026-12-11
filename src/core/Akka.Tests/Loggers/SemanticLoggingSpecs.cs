@@ -198,8 +198,7 @@ namespace Akka.Tests.Loggers
             var formatter = SemanticLogMessageFormatter.Instance;
             var result = formatter.Format("Amount: {Amount:N2}", 1234.5);
 
-            // Handle culture differences - just check it contains the number with decimals
-            result.Should().MatchRegex(@"Amount: \d[,\d]*\.50");
+            result.Should().Be($"Amount: {1234.5:N2}");
         }
 
         [Fact(DisplayName = "SemanticLogMessageFormatter should handle missing arguments")]
@@ -465,7 +464,7 @@ namespace Akka.Tests.Loggers
             // Test 3: Combined alignment + format specifier
             var result3 = formatter.Format("{Value,10:N2}", 123.456);
             result3.Should().HaveLength(10, "alignment width must be applied");
-            result3.Should().MatchRegex(@"^\s+\d{3}[.,]\d{2}$", "should be right-aligned with 2 decimals");
+            result3.Should().Be($"{123.456,10:N2}", "should be right-aligned with 2 decimals");
         }
 
         // BUG: ToString() returning null causes silent data loss

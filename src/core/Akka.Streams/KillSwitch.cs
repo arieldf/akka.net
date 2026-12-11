@@ -153,15 +153,19 @@ namespace Akka.Streams
         internal abstract class KillableGraphStageLogic : InAndOutGraphStageLogic
         {
             private readonly Task _terminationSignal;
+            private readonly CancellationTokenSource _lifetime;
 
             /// <summary>
             /// Initializes the logic with the task whose completion controls the stage and the stage shape.
             /// </summary>
             /// <param name="terminationSignal">The task whose completion or failure terminates the stage.</param>
             /// <param name="shape">The shape handled by this logic.</param>
-            protected KillableGraphStageLogic(Task terminationSignal, Shape shape) : base(shape)
+            /// <param name="detachOnStop">Remove the pending callback when a stream using a shared signal stops.</param>
+            protected KillableGraphStageLogic(Task terminationSignal, Shape shape, bool detachOnStop = false) : base(shape)
             {
                 _terminationSignal = terminationSignal;
+                if (detachOnStop)
+                    _lifetime = new CancellationTokenSource();
             }
 
             /// <summary>
@@ -173,7 +177,14 @@ namespace Akka.Streams
                     OnSwitch(_terminationSignal);
                 else
                     // callback.invoke is a simple actor send, so it is fine to run on the invoking thread
-                    _terminationSignal.ContinueWith(t => GetAsyncCallback<Task>(OnSwitch)(t));
+                    _terminationSignal.ContinueWith(GetAsyncCallback<Task>(OnSwitch), _lifetime?.Token ?? CancellationToken.None,
+                        TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            }
+
+            public override void PostStop()
+            {
+                _lifetime?.Cancel();
+                _lifetime?.Dispose();
             }
 
             private void OnSwitch(Task t)
@@ -406,7 +417,7 @@ namespace Akka.Streams
                 private readonly SharedKillSwitchFlow<T> _killSwitchFlow;
 
                 public Logic(SharedKillSwitchFlow<T> killSwitchFlow)
-                    : base(killSwitchFlow._killSwitch._shutdownPromise.Task, killSwitchFlow.Shape)
+                    : base(killSwitchFlow._killSwitch._shutdownPromise.Task, killSwitchFlow.Shape, detachOnStop: true)
                 {
                     _killSwitchFlow = killSwitchFlow;
                     SetHandler(killSwitchFlow.In, this);

@@ -187,6 +187,12 @@ namespace Akka.Remote.Tests.Artery
             sme.RecipientPath.Should().Be("akka://remote-sys@remote-host:2552/user/target");
             sme.Message.Should().BeOfType<TestSystemMessage>();
             ((TestSystemMessage)sme.Message).Name.Should().Be("m1");
+
+            var association = h.Registry.AssociationFor(h.RemoteAddress);
+            h.Registry.CompleteHandshake(h.RemoteAddress, new UniqueAddress(h.RemoteAddress, 42L));
+            association.ShouldSendControl(delivered).Should().BeTrue();
+            h.Registry.CompleteHandshake(h.RemoteAddress, new UniqueAddress(h.RemoteAddress, 43L));
+            association.ShouldSendControl(delivered).Should().BeFalse();
         }
 
         [Fact(DisplayName = "happy-path: successive system messages get monotonically increasing seq numbers")]

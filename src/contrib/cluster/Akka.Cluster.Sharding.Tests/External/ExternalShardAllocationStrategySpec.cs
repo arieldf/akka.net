@@ -9,6 +9,7 @@ using System;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using Akka.Actor;
 using Akka.Cluster.Sharding.External;
 using Akka.Cluster.Sharding.Internal;
@@ -67,6 +68,23 @@ namespace Akka.Cluster.Sharding.Tests.External
             var strategy = new ExternalShardAllocationStrategyTest(Sys, "type", probe);
             strategy.Start();
             return (strategy, probe);
+        }
+
+        [Fact(DisplayName = "Should reuse the state actor when an external allocation strategy restarts")]
+        public async Task Should_ReuseStateActor_When_StrategyRestarts()
+        {
+            const string typeName = "restarted";
+            var strategy = new ExternalShardAllocationStrategy(Sys, typeName);
+            strategy.Start();
+            var selection = Sys.ActorSelection($"/system/external-allocation-state-{typeName}");
+            var stateActor = await selection.ResolveOne(TimeSpan.FromSeconds(3));
+
+            var restarted = new ExternalShardAllocationStrategy(Sys, typeName);
+            restarted.Start();
+
+            (await selection.ResolveOne(TimeSpan.FromSeconds(3))).Should().Be(stateActor);
+            var allocations = ImmutableDictionary<IActorRef, IImmutableList<string>>.Empty;
+            (await restarted.AllocateShard(requester.Ref, "shard-1", allocations)).Should().Be(requester.Ref);
         }
 
         [Fact]

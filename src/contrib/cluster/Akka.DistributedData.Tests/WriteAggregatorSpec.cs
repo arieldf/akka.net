@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Threading.Tasks;
 using Akka.Actor;
 using Akka.Configuration;
 using Akka.DistributedData.Internal;
@@ -27,7 +28,7 @@ namespace Akka.DistributedData.Tests
 
             public TestWriteAggregator(
                 IKey<T> key,
-                T data,
+                IReplicatedData data,
                 Delta delta,
                 IWriteConsistency consistency,
                 IImmutableDictionary<Address, IActorRef> probes,
@@ -311,6 +312,48 @@ namespace Akka.DistributedData.Tests
 
             ExpectMsg(new UpdateSuccess(KeyA, null));
             ExpectTerminated(aggregator);
+        }
+
+        [Theory(DisplayName = "Durable WriteAll requires acknowledgement from the local store")]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task Should_require_local_ack_when_all_remote_nodes_ack(bool localFails)
+        {
+            var probe = CreateTestProbe();
+            var aggregator = Sys.ActorOf(TestWriteAggregatorProps(_data, _writeAll, Probes(probe.Ref), _nodes,
+                ImmutableHashSet<Address>.Empty, TestActor, true));
+            foreach (var node in _nodes)
+            {
+                await probe.ExpectMsgAsync<Write>();
+                probe.LastSender.Tell(WriteAck.Instance);
+            }
+
+            if (localFails)
+            {
+                aggregator.Tell(new StoreFailure(KeyA));
+                await ExpectMsgAsync(new StoreFailure(KeyA));
+            }
+            else
+            {
+                await ExpectMsgAsync(new UpdateTimeout(KeyA, null), TimeSpan.FromSeconds(8));
+            }
+        }
+
+        [Fact(DisplayName = "A durable delete completes when every required store acknowledges")]
+        public async Task Should_complete_delete_when_local_and_remote_stores_acknowledge()
+        {
+            var probe = CreateTestProbe();
+            var replicas = Probes(probe.Ref);
+            var nodes = ImmutableList.Create(_nodeA);
+            var consistency = new WriteAll(TimeSpan.FromSeconds(30));
+            var aggregator = Sys.ActorOf(Props.Create(() => new TestWriteAggregator<GSet<string>>(
+                KeyA, DeletedData.Instance, null, consistency, replicas, nodes, ImmutableHashSet<Address>.Empty,
+                TestActor, true)));
+            await probe.ExpectMsgAsync<Write>();
+            probe.LastSender.Tell(WriteAck.Instance);
+            aggregator.Tell(new DeleteSuccess(KeyA, null));
+
+            await ExpectMsgAsync(new DeleteSuccess(KeyA, null), TimeSpan.FromSeconds(3));
         }
 
         [Fact]

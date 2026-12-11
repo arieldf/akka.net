@@ -376,7 +376,14 @@ internal readonly struct Local
         if (string.IsNullOrEmpty(propertyName))
             throw new ArgumentException("Property name must be non-empty.", nameof(propertyName));
 
-        return new Local(CodeWriter.ToCamelCase(propertyName));
+        var first = propertyName[0];
+        var local = CodeWriter.ToCamelCase(propertyName);
+        // Preserve conventional PascalCase names. Other spellings get a disjoint
+        // prefix so a field cannot shadow the reader, another field, or an internal local.
+        if (local == "reader" || !char.IsUpper(first) || char.ToUpperInvariant(char.ToLowerInvariant(first)) != first)
+            return Reserved("__value_" + propertyName);
+
+        return new Local(local);
     }
 
     /// <summary>

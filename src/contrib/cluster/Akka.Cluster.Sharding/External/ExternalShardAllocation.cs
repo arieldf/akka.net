@@ -5,8 +5,11 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+#nullable enable
+
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using Akka.Actor;
 
 namespace Akka.Cluster.Sharding.External
@@ -25,6 +28,22 @@ namespace Akka.Cluster.Sharding.External
 
         private readonly ExtendedActorSystem _system;
         private readonly ConcurrentDictionary<string, IExternalShardAllocationClient> _clients = new();
+
+        private readonly Dictionary<string, IActorRef> _stateActors = new();
+
+        internal IActorRef StateActorFor(string typeName, Props props)
+        {
+            lock (_stateActors)
+            {
+                if (!_stateActors.TryGetValue(typeName, out var stateActor))
+                {
+                    stateActor = _system.SystemActorOf(props, $"external-allocation-state-{typeName}");
+                    _stateActors.Add(typeName, stateActor);
+                }
+
+                return stateActor;
+            }
+        }
 
         public ExternalShardAllocation(ExtendedActorSystem system)
         {

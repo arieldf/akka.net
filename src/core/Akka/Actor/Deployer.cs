@@ -139,24 +139,21 @@ namespace Akka.Actor
         /// </exception>
         public void SetDeploy(Deploy deploy)
         {
-            void Add(IList<string> path, Deploy d)
+            var path = deploy.Path.Split('/').Drop(1).ToList();
+            foreach (var element in path)
             {
-                var w = _deployments.Value;
-                foreach (var t in path)
-                {
-                    if (string.IsNullOrEmpty(t))
-                        throw new IllegalActorNameException($"Actor name in deployment [{d.Path}] must not be empty");
-                    if (!ActorPath.IsValidPathElement(t))
-                    {
-                        throw new IllegalActorNameException(
-                            $"Illegal actor name [{t}] in deployment [${d.Path}]. {ActorPath.ValidActorNameDescription}");
-                    }
-                }
-                if (!_deployments.CompareAndSet(w, w.Insert(path, d))) Add(path, d);
+                if (string.IsNullOrEmpty(element))
+                    throw new IllegalActorNameException($"Actor name in deployment [{deploy.Path}] must not be empty");
+                if (!ActorPath.IsValidPathElement(element))
+                    throw new IllegalActorNameException(
+                        $"Illegal actor name [{element}] in deployment [${deploy.Path}]. {ActorPath.ValidActorNameDescription}");
             }
 
-            var elements = deploy.Path.Split('/').Drop(1).ToList();
-            Add(elements, deploy);
+            WildcardIndex<Deploy> current;
+            do
+            {
+                current = _deployments.Value;
+            } while (!_deployments.CompareAndSet(current, current.Insert(path, deploy)));
         }
 
         /// <summary>

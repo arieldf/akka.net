@@ -76,6 +76,7 @@ namespace Akka.Cluster.Sharding.Tests
                 => message switch
                 {
                     int i => i.ToString(),
+                    string id => id,
                     _ => null
                 };
 
@@ -86,11 +87,12 @@ namespace Akka.Cluster.Sharding.Tests
                 => message switch
                 {
                     int i => (i % 10).ToString(),
+                    string id => ShardId(id),
                     _ => null
                 };
 
             public string ShardId(string entityId, object messageHint = null)
-                => (int.Parse(entityId) % 10).ToString();
+                => int.TryParse(entityId, out var id) ? (id % 10).ToString() : "shard / one";
         }
 
         private static Config GetConfig()
@@ -163,6 +165,23 @@ namespace Akka.Cluster.Sharding.Tests
             q3.EntityRef.Should().Be(Option<IActorRef>.None);
             q3.ShardId.Should().NotBeNullOrEmpty(); // should still have computed a valid shard?
             q3.ShardRegion.Should().Be(Address.AllSystems);
+        }
+
+        [Fact(DisplayName = "Should resolve escaped shard and entity IDs locally and through a proxy")]
+        public async Task Should_ResolveEntityLocation_When_IdsNeedEscaping()
+        {
+            const string entityId = "customer / 5%";
+            var proxy = await ClusterSharding.Get(_proxySys).StartProxyAsync("entity", "shard", _messageExtractor);
+            (await proxy.Ask<string>(entityId, EntityAskTimeout)).Should().Be(entityId);
+
+            var query = new GetEntityLocation(entityId, QueryTimeout);
+            var local = await _shardRegion.Ask<EntityLocation>(query, EntityAskTimeout);
+            var remote = await proxy.Ask<EntityLocation>(query, EntityAskTimeout);
+            local.EntityRef.HasValue.Should().BeTrue();
+            remote.EntityRef.HasValue.Should().BeTrue();
+            remote.EntityRef.Value.Path.Elements.Should().Equal(local.EntityRef.Value.Path.Elements);
+            local.ShardId.Should().Be("shard / one");
+            remote.ShardId.Should().Be(local.ShardId);
         }
 
         [Fact(DisplayName = "ShardRegion should support GetEntityLocation queries remotely")]

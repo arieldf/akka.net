@@ -36,7 +36,7 @@ namespace Akka.Persistence.Embedded.Query
             var tags = settings.Journal.Tables.TagTable;
 
             var selectRow = "SELECT j.ordering, j.created, j.deleted, j.persistence_id, j.sequence_number, j.message, j.manifest, j.identifier, j.writer_uuid, " +
-                            $"(SELECT group_concat(t2.tag, char(31)) FROM {tags} t2 WHERE t2.ordering_id = j.ordering) AS tag_list FROM {journal} j";
+                            $"(SELECT json_group_array(t2.tag) FROM {tags} t2 WHERE t2.ordering_id = j.ordering) AS tag_list FROM {journal} j";
 
             // Every statement skips deleted rows: a tombstone keeps its tag rows, so the tag queries filter on j.deleted too.
             var persistenceIds = $"SELECT DISTINCT persistence_id FROM {journal} WHERE deleted = 0";

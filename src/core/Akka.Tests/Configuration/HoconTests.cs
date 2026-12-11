@@ -400,6 +400,19 @@ a.b.e.f=3
             Assert.Equal("C:\\Dev\\somepath\\to\\a\\file.txt", ConfigurationFactory.ParseString(hocon).GetString("a"));
         }
         
+        [Fact(DisplayName = "Fallback should preserve both a literal dotted key and a nested path")]
+        public void Should_MergeLiteralDottedKeys_When_NestedPathHasSameValue()
+        {
+            var primary = ConfigurationFactory.ParseString("a.b.value = 42");
+            var fallback = ConfigurationFactory.ParseString("\"a.b\".value = 42");
+
+            var merged = primary.WithFallback(fallback);
+
+            Assert.Equal(42, merged.GetInt("a.b.value"));
+            Assert.Equal(42, merged.GetInt("\"a.b\".value"));
+            Assert.Same(merged, merged.WithFallback(fallback));
+        }
+
         [Fact]
         public void Can_use_fallback()
         {

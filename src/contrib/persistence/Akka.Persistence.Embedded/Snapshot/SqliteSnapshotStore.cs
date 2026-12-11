@@ -34,7 +34,7 @@ namespace Akka.Persistence.Embedded.Snapshot
         public IStash Stash { get; set; } = null!;
 
         /// <summary>Creates the snapshot store. Called by Akka.Persistence with the plugin's config section.</summary>
-        public SqliteSnapshotStore(Config snapshotConfig)
+        public SqliteSnapshotStore(Config snapshotConfig) : base(atomicSaves: true)
         {
             var pluginPath = Self.Path.Name;
             _system = (ExtendedActorSystem)Context.System;

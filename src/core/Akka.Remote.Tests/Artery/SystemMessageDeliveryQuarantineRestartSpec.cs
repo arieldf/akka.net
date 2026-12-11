@@ -83,7 +83,7 @@ namespace Akka.Remote.Tests.Artery
             var watch = new Watch((IInternalActorRef)CreateTestProbe().Ref, (IInternalActorRef)TestActor);
             var reliable = new SystemMessageEnvelope(watch, 1L, Local, "/user/target");
             var state = association.SystemMessageDeliveryState;
-            state.Buffer.Enqueue((1L, new OutboundEnvelope(reliable, null, null), DateTime.UtcNow));
+            state.Buffer.Enqueue((1L, new SequencedOutboundEnvelope(reliable, association.CurrentState.Incarnation), DateTime.UtcNow));
             state.NextSeq = 2L;
             state.CurrentIncarnation = association.CurrentState.Incarnation;
             var context = new ObservingContext(new AssociationRegistryOutboundContext(registry, Local, Remote, _ => { }));
@@ -192,8 +192,10 @@ namespace Akka.Remote.Tests.Artery
             association.SystemMessageDeliveryState.Buffer.Should().BeEmpty();
         }
 
-        [Fact(DisplayName = "Reliable replay already held by handshake cannot reach encoding after quarantine")]
-        public async Task Should_Filter_Reliable_Replay_Already_Held_Downstream_Of_Delivery_Stage()
+        [Theory(DisplayName = "Reliable replay held by handshake cannot reach encoding after quarantine or a peer restart")]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task Should_Filter_Reliable_Replay_Already_Held_Downstream_Of_Delivery_Stage(bool restart)
         {
             var cancellation = TestContext.Current.CancellationToken;
             var (registry, association, peer, context) = SeedUnacknowledgedWatch();
@@ -224,8 +226,13 @@ namespace Akka.Remote.Tests.Artery
 
             // The callback runs after the fused handshake OnPush has parked the Watch.
             // Clearing delivery's own queue now cannot retract that downstream envelope.
-            association.Quarantine(peer.Uid).Should().BeTrue();
-            registry.CompleteOutboundHandshake(Remote, peer);
+            if (restart)
+                registry.CompleteOutboundHandshake(Remote, new UniqueAddress(Remote, peer.Uid + 1));
+            else
+            {
+                association.Quarantine(peer.Uid).Should().BeTrue();
+                registry.CompleteOutboundHandshake(Remote, peer);
+            }
             var barrier = new OutboundEnvelope("after-handshake", null, null);
             await pub.SendNextAsync(barrier);
             (await sub.ExpectNextAsync(TimeSpan.FromSeconds(3), cancellation)).Should().BeSameAs(barrier);

@@ -222,7 +222,10 @@ namespace Akka.Streams.Tests.IO
                 await p.ExpectMsgAsync("a");
                 await p.ExpectMsgAsync("c");
                 await p.ExpectMsgAsync("c");
-                await completion.WaitAsync(3.Seconds());
+                var result = await completion.WaitAsync(3.Seconds());
+                result.WasSuccessful.Should().BeFalse();
+                result.Count.Should().Be(3);
+                result.Error.Should().BeOfType<NotImplementedException>();
             }, _materializer);
         }
 

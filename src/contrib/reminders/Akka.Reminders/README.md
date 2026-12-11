@@ -901,7 +901,7 @@ To test this behavior on the JIT before you publish, turn the switch off in your
 ### Environment notes
 
 - **SQL Server**: `Microsoft.Data.SqlClient` needs `<InvariantGlobalization>false</InvariantGlobalization>` under Native AOT.
-- **Expected warnings**: an AOT publish reports about 70 trim/AOT warnings from Akka.Remote, Akka.Cluster, Akka.DistributedData and Akka.Persistence. They appear because this package references Akka.Cluster.Hosting; local mode does not reach that code. [src/aot/Akka.Reminders.AOT.App/aot-warnings.baseline.txt](https://github.com/akkadotnet/akka.net/blob/dev/src/contrib/reminders/src/aot/Akka.Reminders.AOT.App/aot-warnings.baseline.txt) lists them.
+- **Expected warnings**: an AOT publish reports about 70 trim/AOT warnings from Akka.Remote, Akka.Cluster, Akka.DistributedData and Akka.Persistence. They appear because this package references Akka.Cluster.Hosting; local mode does not reach that code. [src/aot/Akka.Reminders.AOT.App/aot-warnings.baseline.txt](../aot/Akka.Reminders.AOT.App/aot-warnings.baseline.txt) lists them.
 
 ## Architecture
 

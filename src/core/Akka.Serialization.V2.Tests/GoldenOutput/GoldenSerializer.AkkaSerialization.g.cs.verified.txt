@@ -1532,8 +1532,7 @@ public sealed partial class GoldenSerializer
                     __hasName = true;
                     break;
                 case 2:
-                    var @eventBytes = reader.ReadBytes();
-                    @event = @eventBytes?.ToArray();
+                    @event = reader.ReadBytes()?.ToArray();
                     __hasEvent = true;
                     break;
                 case 3:

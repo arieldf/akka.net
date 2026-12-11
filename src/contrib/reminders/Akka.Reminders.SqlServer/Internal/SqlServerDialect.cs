@@ -318,7 +318,7 @@ internal sealed class SqlServerDialect : ISqlDialect
             WHERE CompletionStatus = 'AwaitingAck'
               AND IsCompleted = 0
               AND AckDeadlineUtc <= @Now
-            ORDER BY AckDeadlineUtc ASC;
+            ORDER BY AckDeadlineUtc ASC, ShardRegionName, EntityId, ReminderKey, DueTimeUtc;
             """;
     }
 

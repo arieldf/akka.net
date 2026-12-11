@@ -57,6 +57,9 @@ namespace Akka.Event
                 }
                 case UnregisterIfNoMoreSubscribedChannels unregister:
                 {
+                    if (_eventStream.HasSubscriptions(unregister.Actor))
+                        break;
+
                     if (_debug)
                         _eventStream.Publish(new Debug(GetType().Name, GetType(),
                             $"unwatching {unregister.Actor} since has no subscriptions"));

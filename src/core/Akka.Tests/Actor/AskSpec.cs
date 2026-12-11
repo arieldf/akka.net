@@ -249,7 +249,7 @@ namespace Akka.Tests.Actor
             }
             catch (AskTimeoutException e)
             {
-                Assert.Equal("Timeout after 3.00 seconds", e.Message);
+                Assert.Equal($"Timeout after {3:F2} seconds", e.Message);
             }
         }
 

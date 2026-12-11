@@ -289,7 +289,7 @@ namespace Akka.Persistence.Journal
             var snapshot = Storage.EventLog
                 .Where(e => e.Payload is Tagged tagged && tagged.Tags.Contains(replay.Tag))
                 .Skip(replay.FromOffset)
-                .Take(replay.Max)
+                .Take(ReplayCount(replay.FromOffset, replay.ToOffset, replay.Max))
                 .ToArray();
 
             var count = CountEvents(replay.Tag);
@@ -304,13 +304,16 @@ namespace Akka.Persistence.Journal
             return Task.FromResult(count - 1);
         }
 
+        private static int ReplayCount(int fromOffset, int toOffset, long max) =>
+            (int)Math.Clamp(Math.Min((long)toOffset - fromOffset + 1, max), 0, int.MaxValue);
+
         private Task<int> ReplayAllEventsAsync(ReplayAllEvents replay)
         {
             DrainPendingWrites();
 
             var snapshot = Storage.EventLog
                 .Skip(replay.FromOffset)
-                .Take((int)replay.Max)
+                .Take(ReplayCount(replay.FromOffset, replay.ToOffset, replay.Max))
                 .ToArray();
 
             var count = CountEvents(null);
@@ -436,7 +439,7 @@ namespace Akka.Persistence.Journal
             /// This exception is thrown for a number of reasons. These include the following:
             /// <ul>
             /// <li>The specified <paramref name="fromOffset"/> is less than zero.</li>
-            /// <li>The specified <paramref name="toOffset"/> is less than or equal to zero.</li>
+            /// <li>The specified <paramref name="toOffset"/> is less than zero.</li>
             /// <li>The specified <paramref name="max"/> is less than or equal to zero.</li>
             /// </ul>
             /// </exception>
@@ -447,7 +450,7 @@ namespace Akka.Persistence.Journal
             {
                 if (fromOffset < 0)
                     throw new ArgumentException("From offset may not be a negative number", nameof(fromOffset));
-                if (toOffset <= 0) throw new ArgumentException("To offset must be a positive number", nameof(toOffset));
+                if (toOffset < 0) throw new ArgumentException("To offset may not be negative", nameof(toOffset));
                 if (max <= 0)
                     throw new ArgumentException("Maximum number of replayed messages must be a positive number",
                         nameof(max));
@@ -502,14 +505,14 @@ namespace Akka.Persistence.Journal
             /// This exception is thrown for a number of reasons. These include the following:
             /// <ul>
             /// <li>The specified <paramref name="fromOffset"/> is less than zero.</li>
-            /// <li>The specified <paramref name="toOffset"/> is less than or equal to zero.</li>
+            /// <li>The specified <paramref name="toOffset"/> is less than zero.</li>
             /// <li>The specified <paramref name="max"/> is less than or equal to zero.</li>
             /// </ul>
             /// </exception>
             public ReplayAllEvents(int fromOffset, int toOffset, long max, IActorRef replyTo)
             {
                 if (fromOffset < 0) throw new ArgumentException("From offset may not be a negative number", nameof(fromOffset));
-                if (toOffset <= 0) throw new ArgumentException("To offset must be a positive number", nameof(toOffset));
+                if (toOffset < 0) throw new ArgumentException("To offset may not be negative", nameof(toOffset));
                 if (max <= 0) throw new ArgumentException("Maximum number of replayed messages must be a positive number", nameof(max));
 
                 FromOffset = fromOffset;

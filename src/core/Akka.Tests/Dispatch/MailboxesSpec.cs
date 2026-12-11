@@ -164,6 +164,25 @@ stable-prio-mailbox{
         }
 
 #if FSCHECK
+#nullable enable
+        [Theory(DisplayName = "Should report unstashed messages in both priority mailbox counts")]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Should_CountPrependedMessages_When_PriorityQueueIsOtherwiseEmpty(bool stable)
+        {
+            BlockingMessageQueue queue = stable
+                ? new UnboundedStablePriorityMessageQueue(_ => 0, 8)
+                : new UnboundedPriorityMessageQueue(_ => 0, 8);
+            var envelope = new Envelope("unstashed", ActorRefs.NoSender);
+            ((IUnboundedDequeBasedMessageQueueSemantics)queue).EnqueueFirst(envelope);
+            Assert.True(queue.HasMessages);
+            Assert.Equal(1, queue.Count);
+            Assert.True(queue.TryDequeue(out var received));
+            Assert.Equal(envelope, received);
+            Assert.False(queue.HasMessages);
+        }
+#nullable restore
+
         [Property]
         public Property UnboundedPriorityQueue_should_sort_items_in_expected_order(int[] integers, PositiveInt capacity)
         {

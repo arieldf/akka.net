@@ -6,6 +6,8 @@
 //-----------------------------------------------------------------------
 
 using System;
+using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Akka.Configuration;
 using Akka.TestKit;
@@ -44,6 +46,26 @@ namespace Akka.Coordination.Tests
             public override bool CheckLease()
             {
                 return false;
+            }
+        }
+
+        public sealed class CountingLease : LeaseA
+        {
+            internal static int Attempts;
+            internal static readonly ManualResetEventSlim ConstructorEntered = new();
+            internal static readonly ManualResetEventSlim AllowCompletion = new();
+
+            public CountingLease(LeaseSettings settings) : base(settings)
+            {
+                var attempt = Interlocked.Increment(ref Attempts);
+                if (settings.LeaseName == "retry" && attempt == 1)
+                    throw new InvalidOperationException("first construction failed");
+                if (settings.LeaseName == "concurrent")
+                {
+                    ConstructorEntered.Set();
+                    if (!AllowCompletion.Wait(TimeSpan.FromSeconds(5)))
+                        throw new TimeoutException();
+                }
             }
         }
 
@@ -119,6 +141,10 @@ lease-a {
     lease-operation-timeout = 2s
   }
 
+  counting-lease {
+    lease-class = ""Akka.Coordination.Tests.LeaseProviderSpec+CountingLease, Akka.Coordination.Tests""
+  }
+
   lease-b {
     lease-class = ""Akka.Coordination.Tests.LeaseProviderSpec+LeaseB, Akka.Coordination.Tests""
     key2 = value2
@@ -155,6 +181,43 @@ lease-a {
         public LeaseProviderSpec(ITestOutputHelper helper) : base(LeaseConfiguration, helper) { }
 
         #region Tests
+
+        [Fact(DisplayName = "Should_ConstructOneLease_When_CallersShareAKey")]
+        public async Task Should_ConstructOneLease_When_CallersShareAKey()
+        {
+            CountingLease.Attempts = 0;
+            CountingLease.ConstructorEntered.Reset();
+            CountingLease.AllowCompletion.Reset();
+            using var started = new CountdownEvent(4);
+            var provider = LeaseProvider.Get(Sys);
+            var calls = Enumerable.Range(0, 4).Select(_ => Task.Factory.StartNew(() =>
+            {
+                started.Signal();
+                return provider.GetLease("concurrent", "counting-lease", "owner");
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
+            try
+            {
+                Assert.True(started.Wait(TimeSpan.FromSeconds(5)));
+                Assert.True(CountingLease.ConstructorEntered.Wait(TimeSpan.FromSeconds(5)));
+            }
+            finally
+            {
+                CountingLease.AllowCompletion.Set();
+            }
+            var leases = await Task.WhenAll(calls);
+            Assert.All(leases, lease => Assert.Same(leases[0], lease));
+            Assert.Equal(1, CountingLease.Attempts);
+        }
+
+        [Fact(DisplayName = "Should_RetryLeaseConstruction_When_TheConstructorFails")]
+        public void Should_RetryLeaseConstruction_When_TheConstructorFails()
+        {
+            CountingLease.Attempts = 0;
+            var provider = LeaseProvider.Get(Sys);
+            Assert.Throws<System.Reflection.TargetInvocationException>(() => provider.GetLease("retry", "counting-lease", "owner"));
+            Assert.IsType<CountingLease>(provider.GetLease("retry", "counting-lease", "owner"));
+            Assert.Equal(2, CountingLease.Attempts);
+        }
 
         [Fact]
         public void LeaseProvider_must_load_lease_implementation()

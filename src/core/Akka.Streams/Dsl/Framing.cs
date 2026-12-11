@@ -144,7 +144,10 @@ namespace Akka.Streams.Dsl
         /// <returns>A flow that decodes length-prefixed frames and removes their four-byte headers.</returns>
         public static Flow<ReadOnlySequence<byte>, ReadOnlySequence<byte>, NotUsed> SimpleFramingProtocolDecoder(int maximumMessageLength)
         {
-            return LengthField(4, maximumMessageLength + 4, 0, ByteOrder.BigEndian).Select(b => b.Slice(4));
+            return Flow.Create<ReadOnlySequence<byte>>()
+                .Via(new LengthFieldFramingStage(4, (long)maximumMessageLength + 4, 0, ByteOrder.BigEndian))
+                .Named("LengthFieldFraming")
+                .Select(b => b.Slice(4));
         }
 
         /// <summary>
@@ -425,7 +428,7 @@ namespace Akka.Streams.Dsl
             {
                 private readonly LengthFieldFramingStage _stage;
                 private ReadOnlySequence<byte> _buffer = ReadOnlySequence<byte>.Empty;
-                private int _frameSize = int.MaxValue;
+                private long _frameSize = long.MaxValue;
 
                 public Logic(LengthFieldFramingStage stage) : base(stage.Shape)
                 {
@@ -460,7 +463,7 @@ namespace Akka.Streams.Dsl
                     // Slice the frame and remainder without copying.
                     var emit = _buffer.Slice(0, _frameSize);
                     _buffer = _buffer.Slice(_frameSize);
-                    _frameSize = int.MaxValue;
+                    _frameSize = long.MaxValue;
                     Push(_stage.Outlet, emit);
                     if (_buffer.IsEmpty && IsClosed(_stage.Inlet))
                         CompleteStage();
@@ -471,7 +474,7 @@ namespace Akka.Streams.Dsl
                 /// </summary>
                 private void TryPushFrame()
                 {
-                    var bufferSize = (int)_buffer.Length;
+                    var bufferSize = _buffer.Length;
                     if (bufferSize >= _frameSize)
                         PushFrame();
                     else if (bufferSize >= _stage._minimumChunkSize)
@@ -516,14 +519,13 @@ namespace Akka.Streams.Dsl
             #endregion
 
             private readonly int _lengthFieldLength;
-            private readonly int _maximumFramelength;
+            private readonly long _maximumFramelength;
             private readonly int _lengthFieldOffset;
-            private readonly int _minimumChunkSize;
+            private readonly long _minimumChunkSize;
             private readonly IntDecoder _intDecoder;
             private readonly Option<Func<IReadOnlyList<byte>, int, int>> _computeFrameSize;
 
-            // For the sake of binary compatibility
-            public LengthFieldFramingStage(int lengthFieldLength, int maximumFramelength, int lengthFieldOffset, ByteOrder byteOrder)
+            public LengthFieldFramingStage(int lengthFieldLength, long maximumFramelength, int lengthFieldOffset, ByteOrder byteOrder)
                 : this(lengthFieldLength, maximumFramelength, lengthFieldOffset, byteOrder, Option<Func<IReadOnlyList<byte>, int, int>>.None)
             { }
 
@@ -533,7 +535,7 @@ namespace Akka.Streams.Dsl
 
             public LengthFieldFramingStage(
                 int lengthFieldLength,
-                int maximumFrameLength,
+                long maximumFrameLength,
                 int lengthFieldOffset,
                 ByteOrder byteOrder,
                 Option<Func<IReadOnlyList<byte>, int, int>> computeFrameSize) : base("LengthFieldFramingStage")
@@ -541,7 +543,7 @@ namespace Akka.Streams.Dsl
                 _lengthFieldLength = lengthFieldLength;
                 _maximumFramelength = maximumFrameLength;
                 _lengthFieldOffset = lengthFieldOffset;
-                _minimumChunkSize = lengthFieldOffset + lengthFieldLength;
+                _minimumChunkSize = (long)lengthFieldOffset + lengthFieldLength;
                 _computeFrameSize = computeFrameSize;
                 _intDecoder = byteOrder == ByteOrder.BigEndian ? BigEndianDecode : LittleEndianDecode;
             }

@@ -5,6 +5,8 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -134,6 +136,17 @@ namespace Akka.Cluster.Metrics.Tests
             var weighted = new WeightedRoutees(_routees, _a1, weights);
             
             Range(1, weighted.Total).ForEach(i => weighted[i].Should().NotBe(_routeeA));
+        }
+
+        [Fact(DisplayName = "Should skip a zero-weight routee between nonzero weights")]
+        public void Should_SkipZeroWeight_When_RouteesShareAnUpperBound()
+        {
+            var weights = ImmutableDictionary<Address, int>.Empty.Add(_a1, 1).Add(_b1, 0).Add(_c1, 1);
+            var weighted = new WeightedRoutees(_routees, _a1, weights);
+
+            weighted.Total.Should().Be(2);
+            weighted[1].Should().Be(_routeeA);
+            weighted[2].Should().Be(_routeeC);
         }
 
         private IEnumerable<int> Range(int from, int to)

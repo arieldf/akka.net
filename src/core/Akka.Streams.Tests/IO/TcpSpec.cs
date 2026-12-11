@@ -344,7 +344,7 @@ namespace Akka.Streams.Tests.IO
                 var tcpWriteProbe = new TcpWriteProbe(this);
                 var tcpReadProbe = new TcpReadProbe(this);
                 Source.FromPublisher(tcpWriteProbe.PublisherProbe)
-                    .Via(Sys.TcpStream().OutgoingConnection(server.Address))
+                    .Via(Sys.TcpStream().OutgoingConnection("localhost", ((IPEndPoint)server.Address).Port))
                     .To(Sink.FromSubscriber(tcpReadProbe.SubscriberProbe))
                     .Run(Materializer);
                 var serverConnection = await server.WaitAcceptAsync();

@@ -198,9 +198,9 @@ A callback is different: the node calls it for every connection, and the connect
 
 ### When a Look-Up Finds Nothing Usable
 
-A look-up finds nothing usable when the folder is missing, empty or unreadable, the store cannot be opened, every candidate is rejected, or the callback throws. If the certificate the node used last is still in date, the node keeps using it and logs a warning. See [Check That It Worked](#check-that-it-worked). A certificate that your code disposed does not count as in date. The connection fails only when there is no earlier certificate, or the earlier one has expired or was disposed. At startup there is no earlier certificate, so a node that finds nothing usable at startup does not start.
+A look-up finds nothing usable when the folder is missing, empty or unreadable, the store cannot be opened, every candidate is rejected, or the callback throws. If the certificate the node used last is still in date, the node keeps using it and logs a warning. See [Check That It Worked](#check-that-it-worked). A certificate that your code disposed does not count as in date. Without a usable earlier certificate, a new connection fails. A handshake also requires access to that certificate's private key. At startup there is no earlier certificate, so a node that finds nothing usable at startup does not start.
 
-Deleting the only certificate does not stop a running node from using it. Restart the node to drop it.
+A running node can continue using an already loaded certificate after its source file is deleted. A store-backed certificate still needs its key provider. Removing its macOS Keychain entry can invalidate the key held by an in-progress handshake. Restarting a node clears its cached certificate.
 
 ### Waiting and Failing
 
@@ -275,7 +275,7 @@ A folder may hold PKCS#12 files and PEM files together.
 
    * Store: install the renewed certificate with the same common name, and give the node's account read access to its private key.
 3. **Wait about a minute, and check the log.** The node looks in the folder or the store once a minute by itself, and logs the change within about a minute, whether or not it builds a connection. See [Check That It Worked](#check-that-it-worked). A connection built in between starts a look-up when the last one is more than 10 seconds old, and still uses the old certificate. Connections built after the look-up finishes use the new certificate. Open connections keep the old certificate until they close. See [When a Renewed Certificate Is Used](#when-a-renewed-certificate-is-used).
-4. **Remove the old certificate when you are ready.** Keep the new certificate in place. If you delete the only certificate, a running node keeps using it. See [When a Look-Up Finds Nothing Usable](#when-a-look-up-finds-nothing-usable).
+4. **Retire the previous key after handshakes have drained.** Confirm each node has selected the renewal. Keep the previous store entry and its private key accessible until handshakes that could have selected it have completed or reached their configured timeout. Then remove the old entry and keep the renewal installed. Retaining a managed certificate cannot keep a deleted keychain or hardware key usable. See [When a Look-Up Finds Nothing Usable](#when-a-look-up-finds-nothing-usable).
 
 You never overwrite anything. To undo a rotation, remove the new certificate. After the next look-up, new connections go back to the old one.
 

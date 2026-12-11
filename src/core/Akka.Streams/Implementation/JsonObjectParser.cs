@@ -55,7 +55,6 @@ namespace Akka.Streams.Implementation
         private bool _completedObject;
         private bool _inStringExpression;
         private bool _isStartOfEscapeSequence;
-        private byte _lastInput = 0;
 
         /// <summary>
         /// Creates a parser that frames object-shaped byte sequences up to a configured scan limit.
@@ -164,7 +163,7 @@ namespace Akka.Streams.Implementation
             }
             else if (input == Backslash)
             {
-                _isStartOfEscapeSequence = _lastInput != Backslash;
+                _isStartOfEscapeSequence = !_isStartOfEscapeSequence;
                 _pos++;
             }
             else if (input == DoubleQuote)
@@ -204,7 +203,6 @@ namespace Akka.Streams.Implementation
             else
                 throw new Framing.FramingException($"Invalid JSON encountered at position {_pos} of buffer");
 
-            _lastInput = input;
         }
     }
 }

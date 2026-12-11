@@ -66,9 +66,12 @@ namespace Akka.MultiNode.TestAdapter.Xunit2.Tests
                             new TestAssemblyConfiguration { ParallelizeTestCollections = false }));
                         sink.Finished.WaitOne(TimeSpan.FromMinutes(10)).Should().BeTrue("Test execution timed out");
 
-                        // 7 multi-node specs, plus IgnoredXunitTest (a plain skipped [Fact])
-                        sink.TestResults.Count.Should().Be(8);
+                        // 8 multi-node specs, plus IgnoredXunitTest (a plain skipped [Fact])
+                        sink.TestResults.Count.Should().Be(9);
                         
+                        var fixture = sink.TestResults.Single(result =>
+                            result.TestCase.DisplayName.Contains(nameof(FixtureCleanupMultiNodeSpec)));
+                        fixture.RunSummary.Failed.Should().Be(2);
                         Should_report_passes(sink);
                         Should_report_failures(sink);
                         Should_report_failures_for_one_node(sink);

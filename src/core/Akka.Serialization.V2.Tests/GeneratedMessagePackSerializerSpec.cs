@@ -782,9 +782,12 @@ public sealed class GeneratedMessagePackSerializerSpec : IAsyncLifetime
     [Fact(DisplayName = "Generated serializer should round-trip properties whose names collide with generator-owned read-method locals")]
     public void Generated_serializer_should_round_trip_adversarial_property_names()
     {
-        var message = new AdversarialNamesMessage(FieldCount: 3, EntryIndex: 9, Foo: "value", HasFoo: true);
+        var message = new AdversarialNamesMessage(FieldCount: 3, EntryIndex: 9, Foo: "value", HasFoo: true,
+            Reader: "archive", Payload: new byte[] { 1, 2 }, PayloadBytes: 2);
 
-        RoundTrip(message).Should().Be(message);
+        var restored = RoundTrip(message);
+        Assert.Equal(message.Payload, restored.Payload);
+        Assert.Equal(message, restored with { Payload = message.Payload });
     }
 
     [Fact(DisplayName = "Generated serializer should round-trip a keyword-named property bound to a lowercase-keyword constructor parameter")]
@@ -1337,7 +1340,10 @@ public sealed record AdversarialNamesMessage(
     [property: AkkaField(1)] int FieldCount,
     [property: AkkaField(2)] int EntryIndex,
     [property: AkkaField(3)] string Foo,
-    [property: AkkaField(4)] bool HasFoo) : IGeneratedTestProtocol;
+    [property: AkkaField(4)] bool HasFoo,
+    [property: AkkaField(5)] string Reader,
+    [property: AkkaField(6)] byte[] Payload,
+    [property: AkkaField(7)] int PayloadBytes) : IGeneratedTestProtocol;
 
 /// <summary>Regression for the pre-existing local-identifier keyword escaping (property "Event"
 /// camel-cases to the reserved keyword "event"), extended to NAMED constructor arguments: the

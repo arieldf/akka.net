@@ -390,7 +390,18 @@ public sealed partial class AkkaSerializerGenerator : IIncrementalGenerator
         // whether to skip AddSource. That split keeps emission's own caching untouched by a
         // location-only edit: this stage never combines the location bag, so it stays Cached exactly
         // when it always did.
-        context.RegisterSourceOutput(resolvedSerializers, static (ctx, resolved) => EmitResolvedSerializer(ctx, resolved));
+        // Keep existing filenames for distinct class names. Roslyn compares hint names
+        // case-insensitively, including when the serializers live in different namespaces.
+        var repeatedNames = effectiveSerializers.Select(static (serializers, _) => serializers
+            .OfType<SerializerInfo>()
+            .GroupBy(s => s.ClassName, StringComparer.OrdinalIgnoreCase)
+            .Where(group => group.Count() > 1)
+            .Select(group => group.Key)
+            .ToImmutableHashSet(StringComparer.OrdinalIgnoreCase));
+        var outputs = resolvedSerializers.Combine(repeatedNames).Select(static (pair, _) =>
+            (Resolved: pair.Left, QualifyName: pair.Right.Contains(pair.Left.Serializer.ClassName)));
+        context.RegisterSourceOutput(outputs, static (ctx, output) =>
+            EmitResolvedSerializer(ctx, output.Resolved, output.QualifyName));
 
         // S6 "locations": ALL diagnostic reporting for a resolved serializer's own gate/validation
         // diagnostics moved OUT of EmitResolvedSerializer and into this diagnostics-only output, so it

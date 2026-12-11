@@ -680,6 +680,20 @@ namespace Akka.Tests.Serialization
                 .Where(ex => ex.Message.Contains("Serializer Id [101] is not one of the internal Akka.NET serializer."));
         }
 
+#nullable enable
+        [Fact(DisplayName = "Should preserve sibling fields on objects containing a dollar property")]
+        public void Should_PreserveFields_When_DollarPropertyHasSiblings()
+        {
+            var serializer = Assert.IsType<NewtonSoftJsonSerializer>(Sys.Serialization.FindSerializerForType(typeof(object)));
+            const string json = """{"$":"I7","nested":{"$":"F1.5","name":"invoice"},"wrapped":{"$":"I42"}}""";
+            var result = Assert.IsType<JObject>(serializer.FromBinary(Encoding.UTF8.GetBytes(json), typeof(object)));
+            Assert.Equal("I7", (string?)result["$"]);
+            Assert.Equal("F1.5", (string?)result["nested"]!["$"]);
+            Assert.Equal("invoice", (string?)result["nested"]!["name"]);
+            Assert.Equal(42, (int)result["wrapped"]!);
+        }
+#nullable restore
+
         [Fact(DisplayName = "Should be able to serialize object property with JObject value")]
         public void ObjectPropertyJObjectTest()
         {
@@ -736,6 +750,36 @@ namespace Akka.Tests.Serialization
         
         public SerializationSpec():base(GetConfig())
         {
+        }
+
+        private interface IBaseBinding { }
+        private interface IDerivedBinding : IBaseBinding { }
+        private interface IIndependentBinding { }
+        private sealed class BindingMessage : IDerivedBinding, IIndependentBinding { }
+
+        [Fact(DisplayName = "A serializer fallback is selected independently for each lookup")]
+        public void Should_HonorPerCallFallback_When_TypeHasNoBinding()
+        {
+            var serialization = Sys.Serialization;
+            Assert.IsType<DummySerializer>(serialization.FindSerializerForType(typeof(BindingMessage), "dummy"));
+            Assert.IsType<DummyConfigurableSerializer>(serialization.FindSerializerForType(typeof(BindingMessage), "dummy2"));
+        }
+
+        [Fact(DisplayName = "Derived bindings take precedence and lookup caches follow binding changes")]
+        public void Should_SelectMostSpecificThenFirstRegistered_When_MultipleBindingsApply()
+        {
+            var serialization = Sys.Serialization;
+            var first = serialization.FindSerializerForType(typeof(BindingMessage), "dummy");
+            var second = serialization.FindSerializerForType(typeof(BindingMessage), "dummy2");
+            serialization.AddSerializationMap(typeof(IBaseBinding), first);
+            Assert.Same(first, serialization.FindSerializerForType(typeof(BindingMessage)));
+            serialization.AddSerializationMap(typeof(IIndependentBinding), second);
+            serialization.AddSerializationMap(typeof(IDerivedBinding), first);
+            Assert.Same(second, serialization.FindSerializerForType(typeof(BindingMessage)));
+            serialization.RemoveSerializationMap(typeof(IIndependentBinding));
+            Assert.Same(first, serialization.FindSerializerForType(typeof(BindingMessage)));
+            serialization.RemoveSerializationMap(typeof(IDerivedBinding));
+            Assert.Same(first, serialization.FindSerializerForType(typeof(IBaseBinding)));
         }
 
         private static string GetConfig() => @"

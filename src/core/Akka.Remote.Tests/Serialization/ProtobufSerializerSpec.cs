@@ -7,6 +7,7 @@
 
 #nullable enable
 using System;
+using System.Runtime.Loader;
 using System.Runtime.Serialization;
 using System.Threading.Tasks;
 using Akka.Actor;
@@ -47,6 +48,32 @@ namespace Akka.Remote.Tests.Serialization
             var serializer = Sys.Serialization.FindSerializerFor(message);
             serializer.Should().BeOfType<ProtobufSerializer>();
             serializer.FromBinary(serializer.ToBinary(message), typeof(AddressData)).Should().Be(message);
+        }
+
+        [Fact(DisplayName = "Reflected protobuf parsers preserve CLR identity across assembly load contexts")]
+        public async Task Should_SelectParserForRequestedType_When_FullNamesMatch()
+        {
+            await WithSwitchAsync(true, () =>
+            {
+                var message = new UnregisteredMessage { Value = 123 };
+                var serializer = Sys.Serialization.FindSerializerFor(message);
+                var bytes = serializer.ToBinary(message);
+                Assert.Equal(typeof(UnregisteredMessage), serializer.FromBinary(bytes, typeof(UnregisteredMessage)).GetType());
+
+                var context = new AssemblyLoadContext("other-protobuf-messages", isCollectible: true);
+                try
+                {
+                    var assembly = context.LoadFromAssemblyPath(typeof(UnregisteredMessage).Assembly.Location);
+                    var otherType = assembly.GetType(typeof(UnregisteredMessage).FullName!, throwOnError: true)!;
+                    Assert.NotEqual(typeof(UnregisteredMessage), otherType);
+                    Assert.Equal(otherType, serializer.FromBinary(bytes, otherType).GetType());
+                }
+                finally
+                {
+                    context.Unload();
+                }
+                return Task.CompletedTask;
+            });
         }
 
         [Theory(DisplayName = "ProtobufSerializer should resolve registered CLR manifests when dynamic type loading is off")]

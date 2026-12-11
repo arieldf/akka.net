@@ -1059,7 +1059,7 @@ namespace Akka.Remote.Artery
             var inboundSink = decoded
                 .Via(Flow.FromGraph(new InboundHandshakeStage(_inboundContext!, System.Scheduler)))
                 .Via(Flow.FromGraph(new InboundQuarantineCheckStage(_inboundContext!)))
-                .Via(Flow.FromGraph(new SystemMessageAckerStage(_inboundContext!)))
+                .Via(Flow.FromGraph(new SystemMessageAckerStage(_inboundContext!, env => DispatchInbound(env, inlineSenders))))
                 .To(Sink.ForEach<IInboundEnvelope>(env => DispatchInbound(env, inlineSenders)));
 
             // Every accepted (inbound) connection is read-only: Artery uses SEPARATE per-direction

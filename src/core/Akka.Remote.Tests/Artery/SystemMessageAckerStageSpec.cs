@@ -10,6 +10,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Akka.Actor;
 using Akka.Dispatch.SysMsg;
@@ -62,9 +63,9 @@ namespace Akka.Remote.Tests.Artery
         }
 
         /// <summary>Materializes one acker stage, i.e. what one accepted control connection gets.</summary>
-        private (TestPublisher.Probe<IInboundEnvelope> Pub, TestSubscriber.Probe<IInboundEnvelope> Sub) Materialize(IInboundContext context) =>
+        private (TestPublisher.Probe<IInboundEnvelope> Pub, TestSubscriber.Probe<IInboundEnvelope> Sub) Materialize(IInboundContext context, Action<IInboundEnvelope>? dispatchReliable = null) =>
             this.SourceProbe<IInboundEnvelope>()
-                .ViaMaterialized(Flow.FromGraph(new SystemMessageAckerStage(context)), Keep.Left)
+                .ViaMaterialized(Flow.FromGraph(new SystemMessageAckerStage(context, dispatchReliable)), Keep.Left)
                 .ToMaterialized(this.SinkProbe<IInboundEnvelope>(), Keep.Both)
                 .Run(ActorMaterializer.Create(Sys));
 
@@ -297,6 +298,28 @@ namespace Akka.Remote.Tests.Artery
             foreach (var stream in streams)
                 stream.Delivered.Should().BeInAscendingOrder("each connection delivers in order");
             streams.SelectMany(stream => stream.Delivered).OrderBy(x => x).Should().Equal(Enumerable.Range(1, count).Select(x => (long)x), "each sequence number is delivered exactly once in total");
+        }
+
+        [Fact(DisplayName = "Should dispatch accepted system messages while the shared peer sequence is owned")]
+        public async Task Should_SerializeDispatch_When_ConnectionsOverlap()
+        {
+            var peer = NewRemotePeer();
+            var (_, context, _) = NewContext(peer);
+            var entry = context.GetInboundSequenceEntry(peer.Uid, peer)!;
+            var dispatched = CreateTestProbe();
+            void Dispatch(IInboundEnvelope envelope) =>
+                dispatched.Ref.Tell((((TestSystemMessage)envelope.Message).Name, Monitor.IsEntered(entry)));
+
+            var first = Materialize(context, Dispatch);
+            var second = Materialize(context, Dispatch);
+            await first.Sub.RequestAsync(1);
+            await second.Sub.RequestAsync(1);
+            await first.Pub.SendNextAsync(Envelope(Sme(1, peer, "first"), peer.Uid));
+            await dispatched.ExpectMsgAsync(("first", true), TimeSpan.FromSeconds(3));
+            await second.Pub.SendNextAsync(Envelope(Sme(2, peer, "second"), peer.Uid));
+            await dispatched.ExpectMsgAsync(("second", true), TimeSpan.FromSeconds(3));
+            await first.Sub.CancelAsync();
+            await second.Sub.CancelAsync();
         }
 
         [Fact(DisplayName = "Should_ApplyOnlyConnectionMemory_When_UidIsNotRegistered")]

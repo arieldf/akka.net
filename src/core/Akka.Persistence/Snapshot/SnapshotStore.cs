@@ -23,6 +23,7 @@ namespace Akka.Persistence.Snapshot
     {
         private const TaskContinuationOptions ContinuationOptions = TaskContinuationOptions.ExecuteSynchronously;
         private readonly bool _publish;
+        private readonly bool _atomicSaves;
         private readonly CircuitBreaker _breaker;
         private readonly ILoggingAdapter _log;
         private readonly IReadOnlyDictionary<string, object> _defaultHealthCheckTags;
@@ -33,8 +34,16 @@ namespace Akka.Persistence.Snapshot
         /// <exception cref="ArgumentException">
         /// This exception is thrown when the associated Persistence extension has not been used in current actor system context.
         /// </exception>
-        protected SnapshotStore()
+        protected SnapshotStore() : this(atomicSaves: false)
         {
+        }
+
+        /// <summary>Initializes a snapshot store with its save failure cleanup policy.</summary>
+        /// <param name="atomicSaves">True when failed saves leave the previously committed snapshot intact.
+        /// Such stores handle rollback themselves and do not need a compensating deletion.</param>
+        protected SnapshotStore(bool atomicSaves)
+        {
+            _atomicSaves = atomicSaves;
             var extension = Persistence.Instance.Apply(Context.System);
             if (extension == null)
             {
@@ -133,6 +142,9 @@ namespace Akka.Persistence.Snapshot
                     try
                     {
                         ReceivePluginInternal(message);
+                        if (_atomicSaves)
+                            break;
+
                         _breaker.WithCircuitBreaker(ct => DeleteAsync(saveSnapshotFailure.Metadata, ct))
                             .ContinueWith(t =>
                             {

@@ -120,6 +120,29 @@ public abstract partial class ReminderStorageSpecBase
     }
 
     [Fact]
+    public async Task TimedOut_ack_scan_preserves_an_unreadable_live_delivery_and_returns_the_next_one()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var now = WholeSecondNow();
+        var entity = CreateTestEntity("ack-scan", "one");
+        var first = new ScheduledReminder(entity, new ReminderKey("first"), now.AddMinutes(-5), "payload")
+            { RetryPolicy = ReminderRetryPolicy.UntilAcknowledged };
+        var second = new ScheduledReminder(entity, new ReminderKey("second"), now.AddMinutes(-4), "healthy");
+        await Storage!.ScheduleReminderAsync(first, ct);
+        await Storage.ScheduleReminderAsync(second, ct);
+        Assert.True(await Storage.MarkRemindersAsAwaitingAckAsync([
+            new AwaitingAckReminder(entity, first.Key, first.DueTimeUtc, now.AddMinutes(-3), now.AddMinutes(-2)),
+            new AwaitingAckReminder(entity, second.Key, second.DueTimeUtc, now.AddMinutes(-2), now.AddMinutes(-1))
+        ], ct));
+        if (!await CorruptPayloadAsync(first))
+            return;
+
+        var batch = await Storage.GetTimedOutAckRemindersAsync(now, new ReminderBatchSize(1), ct);
+        Assert.Equal(second.Key, Assert.Single(batch).Key);
+        Assert.Equal(ReminderCompletionStatus.AwaitingAck, await CompletionStatusAsync(first));
+    }
+
+    [Fact]
     public async Task GetRemindersForEntityAsync_Should_SkipLiveUnreadableOccurrence_And_ListTheRest()
     {
         var ct = TestContext.Current.CancellationToken;

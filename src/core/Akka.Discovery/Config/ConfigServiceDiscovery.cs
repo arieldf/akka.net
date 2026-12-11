@@ -9,6 +9,8 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Net;
+using System.Net.Sockets;
 using System.Threading.Tasks;
 using Akka.Actor;
 using Akka.Annotations;
@@ -27,13 +29,36 @@ namespace Akka.Discovery.Config
                 {
                     var (serviceName, full) = pair;
                     var endpoints = full.GetStringList("endpoints");
-                    var resolvedTargets = endpoints.Select(e =>
-                    {
-                        var values = e.Split(':');
-                        return new ServiceDiscovery.ResolvedTarget(values[0], int.TryParse(values.Skip(1).FirstOrDefault(), out var i) ? i : default(int?));
-                    }).ToArray();
+                    var resolvedTargets = endpoints.Select(ParseEndpoint).ToArray();
                     return new ServiceDiscovery.Resolved(serviceName, resolvedTargets);
                 });
+        }
+
+        private static ServiceDiscovery.ResolvedTarget ParseEndpoint(string endpoint)
+        {
+            if (endpoint.StartsWith("[", StringComparison.Ordinal))
+            {
+                var end = endpoint.IndexOf(']');
+                if (end > 0 && (end == endpoint.Length - 1 || endpoint[end + 1] == ':'))
+                {
+                    var host = endpoint.Substring(1, end - 1);
+                    if (IPAddress.TryParse(host, out var address) &&
+                        address.AddressFamily == AddressFamily.InterNetworkV6)
+                    {
+                        int? port = end + 1 < endpoint.Length && int.TryParse(endpoint.AsSpan(end + 2), out var parsed)
+                            ? parsed : null;
+                        return new ServiceDiscovery.ResolvedTarget(host, port);
+                    }
+                }
+            }
+
+            if (IPAddress.TryParse(endpoint, out var literal) &&
+                literal.AddressFamily == AddressFamily.InterNetworkV6)
+                return new ServiceDiscovery.ResolvedTarget(endpoint);
+
+            var values = endpoint.Split(':');
+            return new ServiceDiscovery.ResolvedTarget(values[0],
+                values.Length > 1 && int.TryParse(values[1], out var portNumber) ? portNumber : null);
         }
     }
 

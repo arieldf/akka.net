@@ -179,13 +179,12 @@ namespace Akka.Cluster.Tools.PublishSubscribe
             Receive<Send>(send =>
             {
                 var routees = new List<Routee>();
-                if (_registry.TryGetValue(_cluster.SelfAddress, out var bucket) &&
+                if (send.LocalAffinity &&
+                    _registry.TryGetValue(_cluster.SelfAddress, out var bucket) &&
                     bucket.Content.TryGetValue(send.Path, out var valueHolder) &&
-                    send.LocalAffinity)
+                    valueHolder.Routee is { } localRoutee)
                 {
-                    var routee = valueHolder.Routee;
-                    if (routee != null)
-                        routees.Add(routee);
+                    routees.Add(localRoutee);
                 }
                 else
                 {

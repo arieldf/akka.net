@@ -8,6 +8,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -150,10 +151,10 @@ namespace Akka.Cluster.Cpu.Benchmark
             // Generate csv report
             var now = DateTime.Now;
             var sb = new StringBuilder();
-            sb.AppendLine($"CPU Benchmark {now}");
-            sb.AppendLine($"Sample Time,{sampleDuration},second(s)");
-            sb.AppendLine($"Sample points,{repeat}");
-            sb.AppendLine($"Cluster size,{clusterSize},node(s)");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"CPU Benchmark {now:O}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"Sample Time,{sampleDuration},second(s)");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"Sample points,{repeat}");
+            sb.AppendLine(CultureInfo.InvariantCulture, $"Cluster size,{clusterSize},node(s)");
             sb.AppendLine("Sample time,User usage,User percent,Kernel usage,Kernel percent,Total usage,Total percent");
             foreach (var iter in Enumerable.Range(1, repeat))
             {
@@ -161,7 +162,7 @@ namespace Akka.Cluster.Cpu.Benchmark
                 var user = usage.UserUsage.TotalSeconds;
                 var kernel = usage.KernelUsage.TotalSeconds;
                 var total = usage.TotalMicroSeconds / 1000000.0;
-                sb.AppendLine($"{iter * sampleDuration},{user},{(user/sampleDuration)*100},{kernel},{(kernel/sampleDuration)*100},{total},{(total/sampleDuration)*100}");
+                sb.AppendLine(CultureInfo.InvariantCulture, $"{iter * sampleDuration},{user},{(user/sampleDuration)*100},{kernel},{(kernel/sampleDuration)*100},{total},{(total/sampleDuration)*100}");
             }
             
             await File.WriteAllTextAsync($"CpuBenchmark_{now.ToFileTime()}.csv", sb.ToString());

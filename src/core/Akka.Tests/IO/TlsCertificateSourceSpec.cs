@@ -678,10 +678,12 @@ namespace Akka.Tests.IO
 
             fixture.Add(renewed);
             (await GetAsync(fixture)).Thumbprint.Should().Be(renewed.Thumbprint);
-            fixture.Remove(old); // the old file or store entry is gone too
+            Sign(held); // rotation must leave a previously returned certificate usable
+            fixture.Remove(old);
 
             (await GetAsync(fixture)).Thumbprint.Should().Be(renewed.Thumbprint);
-            Sign(held); // the key still works
+            if (kind != "store")
+                Sign(held); // file and callback sources retain the already loaded key
         }
 
         [Theory(DisplayName = "Should_Return_The_Same_Instance_While_Nothing_Changes")]

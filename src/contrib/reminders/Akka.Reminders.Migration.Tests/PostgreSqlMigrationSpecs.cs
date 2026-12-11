@@ -51,30 +51,6 @@ ON reminders.scheduled_reminders (completed_at_utc)
 WHERE is_completed = TRUE;
 ";
 
-    private const string MigrationSql = @"
-ALTER TABLE reminders.scheduled_reminders ADD COLUMN IF NOT EXISTS due_time_utc TIMESTAMP WITH TIME ZONE NULL;
-ALTER TABLE reminders.scheduled_reminders ADD COLUMN IF NOT EXISTS max_delivery_window_ticks BIGINT NULL;
-ALTER TABLE reminders.scheduled_reminders ADD COLUMN IF NOT EXISTS delivery_deadline_utc TIMESTAMP WITH TIME ZONE NULL;
-ALTER TABLE reminders.scheduled_reminders ADD COLUMN IF NOT EXISTS delivered_at_utc TIMESTAMP WITH TIME ZONE NULL;
-ALTER TABLE reminders.scheduled_reminders ADD COLUMN IF NOT EXISTS ack_deadline_utc TIMESTAMP WITH TIME ZONE NULL;
-
-UPDATE reminders.scheduled_reminders SET due_time_utc = when_utc WHERE due_time_utc IS NULL;
-ALTER TABLE reminders.scheduled_reminders ALTER COLUMN due_time_utc SET NOT NULL;
-
-ALTER TABLE reminders.scheduled_reminders DROP CONSTRAINT IF EXISTS pk_scheduled_reminders;
-ALTER TABLE reminders.scheduled_reminders
-    ADD CONSTRAINT pk_scheduled_reminders PRIMARY KEY (shard_region_name, entity_id, reminder_key, due_time_utc);
-
-DROP INDEX IF EXISTS reminders.ix_scheduled_reminders_due_reminders;
-CREATE INDEX IF NOT EXISTS ix_scheduled_reminders_due_reminders
-ON reminders.scheduled_reminders (when_utc, shard_region_name, entity_id)
-WHERE is_completed = FALSE AND completion_status = 'Pending';
-
-CREATE INDEX IF NOT EXISTS ix_scheduled_reminders_awaiting_ack
-ON reminders.scheduled_reminders (ack_deadline_utc)
-WHERE completion_status = 'AwaitingAck' AND is_completed = FALSE;
-";
-
     private const string SeedDataSql = @"
 INSERT INTO reminders.scheduled_reminders
     (shard_region_name, entity_id, reminder_key, when_utc, repeat_interval_ticks,
@@ -99,10 +75,11 @@ VALUES
         // Insert seed data
         await ExecuteSqlAsync(connStr, SeedDataSql);
 
-        // Run migration
-        await ExecuteSqlAsync(connStr, MigrationSql);
-
+        // Run the provider migration before upgrading retry policies.
         using var migrationTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var migrationSql = await File.ReadAllTextAsync(
+            Path.Combine(AppContext.BaseDirectory, "AckMigrations", "PostgreSql.sql"), migrationTimeout.Token);
+        await ExecuteSqlAsync(connStr, migrationSql, migrationTimeout.Token);
         var policySql = await File.ReadAllTextAsync(
             Path.Combine(AppContext.BaseDirectory, "RetryPolicyMigrations", "postgresql.sql"), migrationTimeout.Token);
         await ExecuteSqlAsync(connStr, policySql, migrationTimeout.Token);

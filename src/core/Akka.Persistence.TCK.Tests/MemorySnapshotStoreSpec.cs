@@ -33,6 +33,32 @@ namespace Akka.Persistence.TCK.Tests
 
         protected override bool SupportsSerialization => true;
 
+        [Fact(DisplayName = "In-memory snapshot selection honors both lower bounds and the empty range")]
+        public async Task Should_preserve_snapshots_outside_requested_range()
+        {
+            const string pid = "memory-ranges";
+            var probe = CreateTestProbe();
+            var start = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            for (var seq = 1; seq <= 3; seq++)
+            {
+                probe.Send(SnapshotStore, new SaveSnapshot(new SnapshotMetadata(pid, seq, start.AddDays(seq)), seq));
+                await probe.ExpectMsgAsync<SaveSnapshotSuccess>();
+            }
+
+            probe.Send(SnapshotStore, new DeleteSnapshots(pid, SnapshotSelectionCriteria.None));
+            await probe.ExpectMsgAsync<DeleteSnapshotsSuccess>();
+            probe.Send(SnapshotStore, new LoadSnapshot(pid, SnapshotSelectionCriteria.Latest, long.MaxValue));
+            (await probe.ExpectMsgAsync<LoadSnapshotResult>()).Snapshot.Metadata.SequenceNr.Should().Be(3);
+
+            var fromSecond = new SnapshotSelectionCriteria(long.MaxValue, DateTime.MaxValue, 2, start.AddDays(3));
+            probe.Send(SnapshotStore, new DeleteSnapshots(pid, fromSecond));
+            await probe.ExpectMsgAsync<DeleteSnapshotsSuccess>();
+            probe.Send(SnapshotStore, new LoadSnapshot(pid, fromSecond, long.MaxValue));
+            (await probe.ExpectMsgAsync<LoadSnapshotResult>()).Snapshot.Should().BeNull();
+            probe.Send(SnapshotStore, new LoadSnapshot(pid, SnapshotSelectionCriteria.Latest, long.MaxValue));
+            (await probe.ExpectMsgAsync<LoadSnapshotResult>()).Snapshot.Metadata.SequenceNr.Should().Be(2);
+        }
+
         [Fact]
         public void MemorySnapshotStore_is_threadsafe()
         {

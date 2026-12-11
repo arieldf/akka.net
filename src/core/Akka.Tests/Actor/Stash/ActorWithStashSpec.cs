@@ -152,6 +152,37 @@ namespace Akka.Tests.Actor.Stash
             await ExpectMsgAsync("terminated2");
         }
 
+        [Fact(DisplayName = "Should_RedeliverCustomWatchNotification_When_Unstashed")]
+        public async Task Should_RedeliverCustomWatchNotification_When_Unstashed()
+        {
+            var watcher = ActorOf(Props.Create(() => new CustomNotificationStashingActor(TestActor)));
+            await ExpectMsgAsync("stashed", TimeSpan.FromSeconds(3));
+            watcher.Tell("release");
+            await ExpectMsgAsync("custom notification", TimeSpan.FromSeconds(3));
+        }
+
+        private sealed class CustomNotificationStashingActor : ReceiveActor, IWithUnboundedStash
+        {
+            public IStash Stash { get; set; }
+
+            public CustomNotificationStashingActor(IActorRef probe)
+            {
+                var subject = Context.ActorOf<BlackHoleActor>();
+                Context.WatchWith(subject, "custom notification");
+                Context.Stop(subject);
+                Receive<string>(s => s == "release", _ =>
+                {
+                    Become(() => Receive<string>(message => probe.Tell(message)));
+                    Stash.UnstashAll();
+                });
+                Receive<string>(_ =>
+                {
+                    Stash.Stash();
+                    probe.Tell("stashed");
+                });
+            }
+        }
+
         private class UnboundedStashActor : BlackHoleActor, IWithUnboundedStash
         {
             public IStash Stash { get; set; }

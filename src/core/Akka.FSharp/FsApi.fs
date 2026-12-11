@@ -212,30 +212,19 @@ module Actors =
                             fun () -> 
                                 if d <> null then d.Dispose())
     
-        member this.While(condition : unit -> bool, f : unit -> Cont<'In, unit>) : Cont<'In, unit> = 
-            if condition() then 
-                match f() with
-                | Func fn -> 
-                    Func(fun m -> 
-                        fn m |> ignore
-                        this.While(condition, f))
-                | v -> this.While(condition, f)
-            else Return()
-    
-        member _.For(source : 'Iter seq, f : 'Iter -> Cont<'In, unit>) : Cont<'In, unit> = 
-            use e = source.GetEnumerator()
-        
-            let rec loop() = 
-                if e.MoveNext() then 
-                    match f e.Current with
-                    | Func fn -> 
-                        Func(fun m -> 
-                            fn m |> ignore
-                            loop())
-                    | r -> loop()
-                else Return()
+        member this.While(condition : unit -> bool, f : unit -> Cont<'In, unit>) : Cont<'In, unit> =
+            let rec loop() =
+                if condition() then
+                    match f() with
+                    | Return () -> loop()
+                    | Func next -> Func(fun message -> this.Bind(next message, loop))
+                else Return ()
             loop()
-    
+
+        member this.For(source : 'Iter seq, f : 'Iter -> Cont<'In, unit>) : Cont<'In, unit> =
+            this.Using(source.GetEnumerator(), fun e ->
+                this.While(e.MoveNext, fun () -> f e.Current))
+
         member _.Delay(f : unit -> Cont<_, _>) = f
         member _.Run(f : unit -> Cont<_, _>) = f()
         member _.Run(f : Cont<_, _>) = f
@@ -294,7 +283,7 @@ module Actors =
                 match msg with
                 | :? 'Message as m -> state <- f m
                 | _ -> x.Unhandled msg
-            | Return _ -> x.PostStop()
+            | Return _ -> x.Unhandled msg
         override x.PostStop() =
             base.PostStop ()
             List.iter (fun fn -> fn()) deferables

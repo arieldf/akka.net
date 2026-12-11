@@ -297,8 +297,10 @@ namespace Akka.Streams.Implementation.StreamRef
             {
                 Debug.Assert(_receiveBuffer != null, nameof(_receiveBuffer) + " != null");
                 
-                if (!_receiveBuffer!.IsEmpty && IsAvailable(_stage.Outlet)) Push(_stage.Outlet, _receiveBuffer.Dequeue());
-                else if (_receiveBuffer.IsEmpty && _completed) CompleteStage();
+                if (!_receiveBuffer!.IsEmpty && IsAvailable(_stage.Outlet))
+                    Push(_stage.Outlet, _receiveBuffer.Dequeue());
+                if (_completed && _receiveBuffer.IsEmpty)
+                    CompleteStage();
             }
 
             private void OnReceiveElement(object payload)

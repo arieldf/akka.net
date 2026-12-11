@@ -2527,7 +2527,7 @@ namespace Akka.Streams.Stage
                         {
                             _available = false;
                             _closed = true;
-                            _handler!.OnDownstreamFinish(SubscriptionWithCancelException.StageWasCompleted.Instance);
+                            _handler!.OnDownstreamFinish(cancel.Cause);
                         }
                     }
                 }));

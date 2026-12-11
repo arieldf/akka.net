@@ -61,8 +61,8 @@ namespace Akka.Event
             if (subscriber == null)
                 throw new ArgumentNullException(nameof(subscriber), "The subscriber cannot be a null actor.");
 
-            RegisterWithUnsubscriber(subscriber);
             var res = base.Subscribe(subscriber, channel);
+            RegisterWithUnsubscriber(subscriber);
             if (_debug)
             {
                 Publish(new Debug(SimpleName(this), GetType(), "subscribing " + subscriber + " to channel " + channel));
@@ -88,8 +88,9 @@ namespace Akka.Event
             {
                 Publish(new Debug(SimpleName(this), GetType(), "unsubscribing " + subscriber + " from channel " + channel));
             }
+            var removed = base.Unsubscribe(subscriber, channel);
             UnregisterIfNoMoreSubscribedChannels(subscriber);
-            return base.Unsubscribe(subscriber, channel);
+            return removed;
         }
 
         /// <summary>
@@ -109,8 +110,9 @@ namespace Akka.Event
             {
                 Publish(new Debug(SimpleName(this), GetType(), "unsubscribing " + subscriber + " from all channels"));
             }
+            var removed = base.Unsubscribe(subscriber);
             UnregisterIfNoMoreSubscribedChannels(subscriber);
-            return base.Unsubscribe(subscriber);
+            return removed;
         }
 
         /// <summary>

@@ -142,7 +142,7 @@ namespace Akka.Cluster
                             break;
                         
                         case ClusterEvent.LeaderChanged changed:
-                            State = State.Copy(leader: changed.Leader);
+                            State = State.WithLeader(changed.Leader);
                             break;
                         
                         case ClusterEvent.RoleLeaderChanged changed:

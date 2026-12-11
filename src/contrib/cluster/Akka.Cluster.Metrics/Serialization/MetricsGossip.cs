@@ -5,6 +5,8 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+#nullable enable
+
 using System.Collections.Immutable;
 using System.Linq;
 using Akka.Annotations;
@@ -53,7 +55,16 @@ namespace Akka.Cluster.Metrics.Serialization
         /// </summary>
         public MetricsGossip Merge(MetricsGossip otherGossip)
         {
-            return otherGossip.Nodes.Aggregate(this, (gossip, node) => gossip + node);
+            var nodes = Nodes;
+            foreach (var remote in otherGossip.Nodes)
+            {
+                if (!nodes.TryGetValue(remote, out var current))
+                    nodes = nodes.Add(remote);
+                else if (remote.Timestamp > current.Timestamp)
+                    nodes = nodes.Remove(current).Add(current.Merge(remote));
+            }
+
+            return ReferenceEquals(nodes, Nodes) ? this : new MetricsGossip(nodes);
         }
 
         /// <summary>

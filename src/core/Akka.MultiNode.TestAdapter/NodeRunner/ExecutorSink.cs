@@ -15,7 +15,9 @@ namespace Akka.MultiNode.TestAdapter.NodeRunner
 {
     internal class ExecutorSink : Xunit.Sdk.IMessageSink, IDisposable
     {
-        public bool Passed { get; private set; }
+        private bool _passed;
+        private bool _failed;
+        public bool Passed => _passed && !_failed;
         public ManualResetEvent Finished { get; private set; }
         private readonly int _nodeIndex;
         private readonly string _nodeRole;
@@ -52,12 +54,13 @@ namespace Akka.MultiNode.TestAdapter.NodeRunner
                 var specPass = new SpecPass(_nodeIndex + 1, _nodeRole, _currentTestDisplayName);
                 _logger.Tell(specPass.ToString());
                 Console.WriteLine(specPass.ToString()); //so the message also shows up in the individual per-node build log
-                Passed = true;
+                _passed = true;
                 return true;
             }
 
             if (message is ITestFailed testFailed)
             {
+                _failed = true;
                 //the MultiNodeTestRunner uses 1-based indexing, which is why we have to add 1 to the index.
                 var specFail = new SpecFail(_nodeIndex + 1, _nodeRole, _currentTestDisplayName);
                 foreach (var failedMessage in testFailed.Messages) specFail.FailureMessages.Add(failedMessage);
@@ -68,8 +71,9 @@ namespace Akka.MultiNode.TestAdapter.NodeRunner
                 return true;
             }
 
-            if (message is IErrorMessage errorMessage)
+            if (message is IErrorMetadata errorMessage)
             {
+                _failed = true;
                 var specFail = new SpecFail(_nodeIndex + 1, _nodeRole, "ERRORED");
                 foreach (var failedMessage in errorMessage.Messages) specFail.FailureMessages.Add(failedMessage);
                 foreach (var stackTrace in errorMessage.StackTraces) specFail.FailureStackTraces.Add(stackTrace ?? "");

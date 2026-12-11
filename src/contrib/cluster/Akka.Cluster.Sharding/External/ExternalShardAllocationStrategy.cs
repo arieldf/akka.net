@@ -266,9 +266,7 @@ namespace Akka.Cluster.Sharding.External
 
         protected virtual IActorRef CreateShardStateActor()
         {
-            return _system
-                .AsInstanceOf<ExtendedActorSystem>()
-                .SystemActorOf(DDataStateActor.Props(_typeName), $"external-allocation-state-{_typeName}");
+            return ExternalShardAllocation.Get(_system).StateActorFor(_typeName, DDataStateActor.Props(_typeName));
         }
 
         public void Start()

@@ -3149,6 +3149,7 @@ namespace Akka.Streams.Implementation.Fusing
     {
         #region Logic
 
+#nullable enable
         private sealed class Logic : TimerGraphStageLogic, IInHandler, IOutHandler
         {
             private const string GroupedWeightedWithinTimer = "GroupedWeightedWithinTimer";
@@ -3156,8 +3157,8 @@ namespace Akka.Streams.Implementation.Fusing
             private readonly GroupedWeightedWithin<T> _stage;
 
             private readonly List<T> _buffer = new();
-            private List<System.Diagnostics.ActivityContext> _bufferContexts;
-            private T _pending = default;
+            private List<System.Diagnostics.ActivityContext>? _bufferContexts;
+            private Option<T> _pending;
             private long _pendingWeight = 0L;
             private System.Diagnostics.ActivityContext? _pendingContext;
             // True if:
@@ -3167,7 +3168,7 @@ namespace Akka.Streams.Implementation.Fusing
             //        OR
             //    totalWeight >= maxWeight
             //        OR
-            //    pending != null
+            //    an element is pending
             //        OR
             //    upstream completed)
             private bool _pushEagerly;
@@ -3257,7 +3258,7 @@ namespace Akka.Streams.Implementation.Fusing
             private void TryCloseGroup()
             {
                 if (IsAvailable(_stage._out)) EmitGroup();
-                else if (!EqualityComparer<T>.Default.Equals(_pending, default) || _finished) _pushEagerly = true;
+                else if (_pending.HasValue || _finished) _pushEagerly = true;
             }
 
             private void EmitGroup()
@@ -3269,14 +3270,15 @@ namespace Akka.Streams.Implementation.Fusing
                 _bufferContexts?.Clear();
                 if (!_finished)
                     StartNewGroup();
-                else if (!EqualityComparer<T>.Default.Equals(_pending, default))
+                else if (_pending.HasValue)
                 {
                     // The trailing pending element also needs to carry its trace context forward
                     // so the downstream sink sees a single-element group with the right parent.
                     if (_pendingContext.HasValue)
                         SetFanInTraceContext(_stage._out, _pendingContext.Value, null);
-                    var trailing = _pending;
-                    _pending = default;
+                    var trailing = _pending.Value;
+                    _pendingWeight = 0L;
+                    _pending = Option<T>.None;
                     _pendingContext = null;
                     Emit(_stage._out, new List<T> { trailing }, () => CompleteStage());
                 }
@@ -3291,14 +3293,14 @@ namespace Akka.Streams.Implementation.Fusing
 
             private void StartNewGroup()
             {
-                if (!EqualityComparer<T>.Default.Equals(_pending, default))
+                if (_pending.HasValue)
                 {
                     _totalWeight = _pendingWeight;
                     _totalNumber = 1;
                     _pendingWeight = 0L;
-                    _buffer.Add(_pending);
+                    _buffer.Add(_pending.Value);
                     if (_pendingContext.HasValue) (_bufferContexts ??= new List<System.Diagnostics.ActivityContext>()).Add(_pendingContext.Value);
-                    _pending = default;
+                    _pending = Option<T>.None;
                     _pendingContext = null;
                     _groupEmitted = false;
                 }
@@ -3319,7 +3321,7 @@ namespace Akka.Streams.Implementation.Fusing
 
             public void OnPush()
             {
-                if (EqualityComparer<T>.Default.Equals(_pending, default))
+                if (_pending.IsEmpty)
                 {
                     var ctx = CurrentInletTraceContext(_stage._in);
                     NextElement(Grab(_stage._in), ctx); // otherwise keep the element for next round
@@ -3351,6 +3353,7 @@ namespace Akka.Streams.Implementation.Fusing
                 }
             }
         }
+#nullable restore
 
         #endregion
 

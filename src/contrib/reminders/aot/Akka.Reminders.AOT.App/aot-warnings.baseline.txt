@@ -14,6 +14,8 @@
 #
 IL2057: Akka.Cluster.ClusterSettings.ClusterSettings(Config,String): Unrecognized value passed to the parameter 'typeName' of method 'System.Type.GetType(String,Boolean)'. It's not possible to guarantee the availability of the target type.
 IL2057: Akka.Cluster.Serialization.ReliableDeliverySerializer.GetTypeFromDescriptor(TypeDescriptor): Unrecognized value passed to the parameter 'typeName' of method 'System.Type.GetType(String,Boolean)'. It's not possible to guarantee the availability of the target type.
+# LeaseProvider.GetLease is also baselined by the Hosting canary. Local-mode reminders do not request a cluster lease.
+IL2057: Akka.Coordination.LeaseProvider.<>c__DisplayClass9_0.<GetLease>b__0(LeaseProvider.LeaseKey): Unrecognized value passed to the parameter 'typeName' of method 'System.Type.GetType(String,Boolean)'. It's not possible to guarantee the availability of the target type.
 IL2057: Akka.DistributedData.ReplicatorSettings.Create(Config): Unrecognized value passed to the parameter 'typeName' of method 'System.Type.GetType(String)'. It's not possible to guarantee the availability of the target type.
 IL2057: Akka.DistributedData.Serialization.ReplicatedDataSerializer.FromProto(ORSet): Unrecognized value passed to the parameter 'typeName' of method 'System.Type.GetType(String)'. It's not possible to guarantee the availability of the target type.
 IL2057: Akka.DistributedData.Serialization.ReplicatedDataSerializer.GetTypeFromDescriptor(TypeDescriptor): Unrecognized value passed to the parameter 'typeName' of method 'System.Type.GetType(String)'. It's not possible to guarantee the availability of the target type.

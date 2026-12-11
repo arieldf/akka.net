@@ -166,6 +166,7 @@ type FunPersistentActor<'Command, 'Event, 'State>(aggregate: Aggregate<'Command,
     override x.OnRecover (msg: obj) = 
         match msg with
         | :? 'Event as e -> state <- aggregate.apply mailbox state e
+        | :? SnapshotOffer as offer -> state <- unbox<'State> offer.Snapshot
         | _ -> 
             let serializer = UntypedActor.Context.System.Serialization.FindSerializerForType typeof<'Event>
             match msg with
@@ -324,17 +325,22 @@ type Deliverer<'Command, 'Event, 'State>(aggregate: DeliveryAggregate<'Command, 
                 aggregate.exec mailbox state cmd
             | _ -> x.Unhandled msg
         true
-    override x.ReceiveRecover (msg: obj) = 
+    override x.ReceiveRecover (msg: obj) =
         match msg with
-        | :? 'Event as e -> state <- aggregate.apply mailbox state e
-        | _ -> 
+        | :? 'Event as e ->
+            state <- aggregate.apply mailbox state e
+            true
+        // Delivery snapshots also contain the unconfirmed deliveries. Only an
+        // explicit snapshot handler knows how the application packaged them.
+        | :? SnapshotOffer -> false
+        | :? (byte[]) as bytes ->
             let serializer = UntypedActor.Context.System.Serialization.FindSerializerForType typeof<'Event>
-            match msg with
-            | :? (byte[]) as bytes -> 
-                let e = serializer.FromBinary(bytes, typeof<'Event>) :?> 'Event
-                state <- aggregate.apply mailbox state e
-            | _ -> x.Unhandled msg
-        true
+            let e = serializer.FromBinary(bytes, typeof<'Event>) :?> 'Event
+            state <- aggregate.apply mailbox state e
+            true
+        | _ ->
+            x.Unhandled msg
+            true
     override x.PostStop () =
         base.PostStop ()
         List.iter (fun fn -> fn()) deferables

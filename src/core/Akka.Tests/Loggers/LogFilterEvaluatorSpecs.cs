@@ -402,8 +402,8 @@ public class LogFilterEvaluatorSpecs
         [Fact]
         public void ShouldFilterComplexSemanticLogWithFormatSpecifiers()
         {
-            // Arrange: filter excludes messages containing "1,234.56" (formatted number)
-            var ruleBuilder = new LogFilterBuilder().ExcludeMessageContaining("1,234.56");
+            const decimal amount = 1234.56m;
+            var ruleBuilder = new LogFilterBuilder().ExcludeMessageContaining(amount.ToString("N2"));
             var evaluator = ruleBuilder.Build().CreateEvaluator();
 
             // Act: semantic template with format specifier
@@ -414,9 +414,8 @@ public class LogFilterEvaluatorSpecs
                 new DefaultLogMessage(
                     SemanticLogMessageFormatter.Instance,
                     "Amount {Amount:N2} processed",
-                    1234.56m));
+                    amount));
 
-            // Assert: should be filtered because formatted output contains "1,234.56"
             var keepMessage = evaluator.ShouldTryKeepMessage(logEvent, out _);
             Assert.False(keepMessage);
         }

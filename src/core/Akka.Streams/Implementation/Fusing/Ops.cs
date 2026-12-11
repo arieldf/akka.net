@@ -4140,10 +4140,11 @@ namespace Akka.Streams.Implementation.Fusing
     {
         #region internal classes
 
+#nullable enable
         private sealed class Logic : InAndOutGraphStageLogic
         {
             private readonly StatefulSelectMany<TIn, TOut> _stage;
-            private IteratorAdapter<TOut> _currentIterator;
+            private IteratorAdapter<TOut>? _currentIterator;
             private readonly Decider _decider;
             private Func<TIn, IEnumerable<TOut>> _plainConcat;
 
@@ -4173,13 +4174,12 @@ namespace Akka.Streams.Implementation.Fusing
                             FailStage(ex);
                             break;
                         case Directive.Resume:
-                            if (!HasBeenPulled(_stage._in))
-                                Pull(_stage._in);
-                            break;
                         case Directive.Restart:
-                            RestartState();
-                            if (!HasBeenPulled(_stage._in))
-                                Pull(_stage._in);
+                            DisposeIterator();
+                            if (directive == Directive.Restart)
+                                _plainConcat = _stage._concatFactory();
+                            if (IsAvailable(_stage._out) && !HasBeenPulled(_stage._in))
+                                TryPull(_stage._in);
                             break;
                         default:
                             throw new ArgumentOutOfRangeException();
@@ -4195,13 +4195,29 @@ namespace Akka.Streams.Implementation.Fusing
 
             public override void OnPull() => PushPull();
 
-            private void RestartState()
+            public override void PostStop() => DisposeIterator();
+
+            private void DisposeIterator()
             {
-                _plainConcat = _stage._concatFactory();
+                var iterator = _currentIterator;
                 _currentIterator = null;
+                iterator?.Dispose();
             }
 
-            private bool HasNext => _currentIterator != null && _currentIterator.HasNext();
+            [System.Diagnostics.CodeAnalysis.MemberNotNullWhen(true, nameof(_currentIterator))]
+            private bool HasNext
+            {
+                get
+                {
+                    if (_currentIterator == null)
+                        return false;
+                    if (_currentIterator.HasNext())
+                        return true;
+
+                    DisposeIterator();
+                    return false;
+                }
+            }
 
             private void PushPull()
             {
@@ -4217,6 +4233,7 @@ namespace Akka.Streams.Implementation.Fusing
                     CompleteStage();
             }
         }
+#nullable restore
 
         #endregion
 

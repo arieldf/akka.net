@@ -1018,10 +1018,12 @@ namespace Akka.Streams.Implementation.Fusing
     {
         #region Logic
 
+#nullable enable
         private sealed class Logic : InAndOutGraphStageLogic
         {
             private TOut _current;
-            private Task<TOut> _evemtualCurrent;
+            // A completed task can still have its callback queued behind upstream completion.
+            private bool _awaitingResult;
             private readonly ScanAsync<TIn, TOut> _stage;
             private readonly Decider _decider;
             private readonly Action<Result<TOut>> _callback;
@@ -1030,13 +1032,13 @@ namespace Akka.Streams.Implementation.Fusing
             {
                 _stage = stage;
                 _current = stage._zero;
-                _evemtualCurrent = Task.FromResult(_current);
 
                 var attr = inheritedAttributes.GetAttribute<ActorAttributes.SupervisionStrategy>(null);
                 _decider = attr != null ? attr.Decider : Deciders.StoppingDecider;
 
                 _callback = GetAsyncCallback<Result<TOut>>(result =>
                 {
+                    _awaitingResult = false;
                     if (result.IsSuccess && result.Value != null)
                     {
                         _current = result.Value;
@@ -1044,9 +1046,7 @@ namespace Akka.Streams.Implementation.Fusing
                         return;
                     }
 
-                    DoSupervision(result.IsSuccess
-                        ? ReactiveStreamsCompliance.ElementMustNotBeNullException
-                        : result.Exception);
+                    DoSupervision(result.Exception ?? ReactiveStreamsCompliance.ElementMustNotBeNullException);
                 });
 
                 SetHandler(_stage.Out, () =>
@@ -1067,8 +1067,13 @@ namespace Akka.Streams.Implementation.Fusing
 
             private void SafePull()
             {
-                if (!HasBeenPulled(_stage.In))
-                    TryPull(_stage.In);
+                if (_awaitingResult)
+                    return;
+
+                if (IsClosed(_stage.In))
+                    CompleteStage();
+                else if (!HasBeenPulled(_stage.In))
+                    Pull(_stage.In);
             }
 
             private void PushAndPullOrFinish(TOut update)
@@ -1102,38 +1107,32 @@ namespace Akka.Streams.Implementation.Fusing
             {
                 try
                 {
-                    _evemtualCurrent = _stage._aggregate(_current, Grab(_stage.In));
-
-                    if (_evemtualCurrent.IsCompleted)
-                        _callback(Result.FromTask(_evemtualCurrent));
+                    var task = _stage._aggregate(_current, Grab(_stage.In));
+                    _awaitingResult = true;
+                    if (task.IsCompleted)
+                        _callback(Result.FromTask(task));
                     else
-                        _evemtualCurrent.ContinueWith(t => _callback(Result.FromTask(t)),
+                        task.ContinueWith(t => _callback(Result.FromTask(t)),
                             TaskContinuationOptions.ExecuteSynchronously);
                 }
                 catch (Exception ex)
                 {
-                    switch (_decider(ex))
-                    {
-                        case Directive.Stop:
-                            FailStage(ex);
-                            break;
-                        case Directive.Restart:
-                            OnRestart();
-                            break;
-                        case Directive.Resume:
-                            break;
-                    }
-
-                    TryPull(_stage.In);
+                    _awaitingResult = false;
+                    DoSupervision(ex);
                 }
             }
 
             public override void OnPull() => SafePull();
 
-            public override void OnUpstreamFinish() { }
+            public override void OnUpstreamFinish()
+            {
+                if (!_awaitingResult)
+                    CompleteStage();
+            }
 
-            public override string ToString() => $"ScanAsync.Logic(completed={_evemtualCurrent.IsCompleted}";
+            public override string ToString() => $"ScanAsync.Logic(awaitingResult={_awaitingResult})";
         }
+#nullable restore
 
         #endregion
 

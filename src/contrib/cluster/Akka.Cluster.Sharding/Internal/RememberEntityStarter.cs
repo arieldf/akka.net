@@ -5,6 +5,8 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+#nullable enable
+
 using System;
 using System.Collections.Immutable;
 using System.Linq;
@@ -134,10 +136,21 @@ namespace Akka.Cluster.Sharding.Internal
         private void OnStartBatch(int batchSize)
         {
             Log.Debug("Starting batch of [{0}] remembered entities", batchSize);
-            var ids = _idsLeftToStart.ToList();
-            var batch = ids.Take(batchSize).ToImmutableHashSet();
-            var newIdsLeftToStart = ids.Skip(batchSize).ToImmutableHashSet();
-            _idsLeftToStart = newIdsLeftToStart;
+            ImmutableHashSet<EntityId> batch;
+            if (_idsLeftToStart is ImmutableHashSet<EntityId> ids &&
+                ReferenceEquals(ids.KeyComparer, ImmutableHashSet<EntityId>.Empty.KeyComparer))
+            {
+                batch = ids.Take(batchSize).ToImmutableHashSet();
+                _idsLeftToStart = ids.Except(batch);
+            }
+            else
+            {
+                // Partition a store-provided set in a single traversal and retain the
+                // default entity ID comparer for subsequent batches and acknowledgments.
+                var snapshot = _idsLeftToStart.ToList();
+                batch = snapshot.Take(batchSize).ToImmutableHashSet();
+                _idsLeftToStart = snapshot.Skip(batchSize).ToImmutableHashSet();
+            }
             OnStartBatch(batch);
         }
 

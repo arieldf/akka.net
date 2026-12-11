@@ -217,6 +217,14 @@ namespace Akka.Remote.Tests.Artery
             settings.LargeMessageDestinations.Find(new[] { "user", "other", "child" }).Should().BeNull("a different subtree entirely");
         }
 
+        [Fact(DisplayName = "A wildcard destination should match the prefix of a more specific destination")]
+        public void Should_Match_Ancestor_Wildcard_When_Path_Is_A_Prefix()
+        {
+            var settings = SettingsWithDestinations("/user/parent/**", "/user/parent/deeper/**", "/user/parent/exact/leaf");
+            settings.LargeMessageDestinations.Find(new[] { "user", "parent", "deeper" }).Should().NotBeNull();
+            settings.LargeMessageDestinations.Find(new[] { "user", "parent", "exact" }).Should().NotBeNull();
+        }
+
         [Fact(DisplayName = "Destination matcher: an actor whose path is not configured never matches")]
         public void Should_Not_Match_Unconfigured_Path()
         {

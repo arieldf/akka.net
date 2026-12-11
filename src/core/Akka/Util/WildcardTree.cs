@@ -82,7 +82,7 @@ namespace Akka.Util
 
         public WildcardTree<T> FindWithTerminalDoubleWildcard(IEnumerator<string> elements, WildcardTree<T> alt)
         {
-            if (!elements.MoveNext()) return this;
+            if (!elements.MoveNext()) return Data != null ? this : alt ?? Empty;
             if (alt == null) alt = Empty;
 
             var newAlt = Children.GetOrElse("**", alt);

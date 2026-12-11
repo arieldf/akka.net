@@ -54,7 +54,7 @@ namespace Akka.Util
             }
 
             var withSingleWildcard = _wildcardTree.FindWithSingleWildcard(elems.GetEnumerator());
-            if (!withSingleWildcard.IsEmpty)
+            if (withSingleWildcard.Data != null)
                 return withSingleWildcard.Data;
             return _doubleWildcardTree.FindWithTerminalDoubleWildcard(elems.GetEnumerator(), null).Data;
         }

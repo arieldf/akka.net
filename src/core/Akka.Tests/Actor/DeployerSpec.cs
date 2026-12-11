@@ -77,6 +77,9 @@ namespace Akka.Tests.Actor
         ""/double/**"" {
           router = random-pool
         }
+        /double/exact/nested {
+          router = round-robin-pool
+        }
         ""/double/more/**"" {
           router = round-robin-pool
         }
@@ -185,6 +188,9 @@ namespace Akka.Tests.Actor
             AssertRouting("/double/wildcardmatch", new RandomPool(1), "/double/**");
             AssertRouting("/double/wildcardmatch/anothermatch", new RandomPool(1), "/double/**");
             AssertRouting("/double/more/anothermatch", new RoundRobinPool(1), "/double/more/**");
+            AssertRouting("/double/more", new RandomPool(1), "/double/**");
+            AssertRouting("/double/exact", new RandomPool(1), "/double/**");
+            AssertRouting("/double/exact/nested", new RoundRobinPool(1), "/double/exact/nested");
             AssertNoRouting("/double");
         }
 

@@ -443,7 +443,9 @@ namespace Akka.Tests.Serialization
             try
             {
                 var serialization = await Build(system, FakeTable(), dynamicTypeLoading);
-                serialization.FindSerializerForType(typeof(ModuleMessage)).Should().BeOfType<FakeSerializer>();
+                var writer = serialization.FindSerializerForType(typeof(ModuleMessage));
+                writer.Should().BeOfType<FakeSerializer>();
+                serialization.GetRegisteredSerializers()[writer.Identifier].Should().BeSameAs(writer);
                 serialization.FindSerializerForType(typeof(Identify)).Should().BeOfType<FakeSerializer>();
                 _probes.Should().Be(1);
             }

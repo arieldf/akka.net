@@ -178,6 +178,21 @@ string back = (string)serializer.FromBinary(bytes, original.GetType());
 Assert.AreEqual(original, back);
 ```
 
+### Inspecting registered serializers
+
+A startup extension can call `system.Serialization.GetRegisteredSerializers()` to capture an immutable snapshot of the inbound readers and compare its keys with the application's allowed wire IDs. The snapshot includes registrations used only for reading. When an outbound binding selects the same registration, the reader and writer are the same object, including for legacy serializers.
+
+```csharp
+var serialization = system.Serialization;
+var readers = serialization.GetRegisteredSerializers();
+
+var writer = serialization.FindSerializerFor(Array.Empty<byte>());
+bool readsOwnWrites = readers.TryGetValue(writer.Identifier, out var reader)
+    && ReferenceEquals(reader, writer);
+```
+
+Reuse the snapshot for repeated ID lookups. If a configuration reload replaces `system.Serialization`, capture a new snapshot from the replacement to inspect its readers.
+
 ## Customization
 
 Akka.NET makes it extremely easy to create custom serializers to handle a wide variety of scenarios.

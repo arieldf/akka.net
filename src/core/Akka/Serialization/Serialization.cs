@@ -9,6 +9,7 @@ using System;
 using System.Text;
 using System.Buffers;
 using System.Collections.Concurrent;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
@@ -1390,5 +1391,20 @@ namespace Akka.Serialization
         {
             return AsPublicSerializer(_serializersById[serializerId]);
         }
+
+#nullable enable
+        /// <summary>
+        /// Captures an immutable snapshot of the effective inbound serializers keyed by wire ID,
+        /// including registrations without an outbound type binding.
+        /// </summary>
+        /// <remarks>
+        /// Inspection reads the registry without invoking the serializers. Each value is the same instance
+        /// returned by <see cref="FindSerializerFor"/> or <see cref="FindSerializerForType"/> for a message
+        /// bound to that registration.
+        /// If a configuration reload replaces <see cref="ActorSystem.Serialization"/>, take a new snapshot
+        /// from that instance to see its registrations.
+        /// </remarks>
+        public IReadOnlyDictionary<int, Serializer> GetRegisteredSerializers()
+            => _serializersById.ToFrozenDictionary(static entry => entry.Key, static entry => AsPublicSerializer(entry.Value));
     }
 }

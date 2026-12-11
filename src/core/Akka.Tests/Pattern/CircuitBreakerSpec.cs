@@ -212,6 +212,17 @@ namespace Akka.Tests.Pattern
             Assert.Equal(TimeSpan.FromSeconds(expectedSeconds), breaker.CurrentResetTimeout);
         }
 
+        [Fact(DisplayName = "Should_ReportTheScheduledReset_When_BackoffGrows")]
+        public async Task Should_ReportTheScheduledReset_When_BackoffGrows()
+        {
+            var breaker = OpenBreaker(2.0, TimeSpan.FromMinutes(1), 0);
+            var failure = await Assert.ThrowsAsync<OpenCircuitException>(() =>
+                breaker.WithCircuitBreaker(_ => Task.CompletedTask));
+
+            Assert.Equal(TimeSpan.FromSeconds(20), breaker.CurrentResetTimeout);
+            Assert.InRange(failure.RemainingDuration, TimeSpan.FromTicks(1), TimeSpan.FromSeconds(10));
+        }
+
         [Fact(DisplayName = "Should_RandomizeTheNextResetTimeout_When_ARandomFactorIsSet")]
         public void Should_RandomizeTheNextResetTimeout_When_ARandomFactorIsSet()
         {

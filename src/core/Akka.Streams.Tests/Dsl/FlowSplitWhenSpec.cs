@@ -409,6 +409,20 @@ namespace Akka.Streams.Tests.Dsl
                 .WaitAsync(RemainingOrDefault);
         }
 
+        [Fact(DisplayName = nameof(Should_PropagateSubstreamFailureToMaster))]
+        public async Task Should_PropagateSubstreamFailureToMaster()
+        {
+            await WithSubstreamsSupportAsync(5, 8, SubstreamCancelStrategy.Propagate,
+                async (master, _, nextSubstream) =>
+                {
+                    var substream = (await nextSubstream()).RunWith(this.SinkProbe<int>(), Materializer);
+                    await substream.EnsureSubscriptionAsync();
+                    var failure = new InvalidOperationException("substream failed");
+                    ((ISubscriptionWithCancelException)substream.Subscription).Cancel(failure);
+                    Assert.Same(failure, await master.ExpectErrorAsync());
+                });
+        }
+
         [Fact]
         public async Task SplitWhen_must_support_eager_cancellation_of_master_stream_on_cancelling_substreams()
         {

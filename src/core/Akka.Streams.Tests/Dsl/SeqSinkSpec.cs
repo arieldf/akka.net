@@ -5,8 +5,11 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+#nullable enable
+
 using System;
 using System.Linq;
+using System.Threading.Tasks;
 using Akka.Streams.Dsl;
 using Akka.Streams.TestKit;
 using Akka.TestKit;
@@ -43,6 +46,19 @@ namespace Akka.Streams.Tests.Dsl
             future.Result.Should().BeEquivalentTo(input);
         }
 
+        [Fact(DisplayName = "Sink.Seq should collect an independent ordered list for each materialization")]
+        public async Task Should_CollectIndependentLists_When_SinkIsMaterializedTwice()
+        {
+            var sink = Sink.Seq<int>();
+            var first = Source.From(new[] { 3, 1, 3 }).RunWith(sink, Materializer);
+            var second = Source.From(new[] { 4, 2 }).RunWith(sink, Materializer);
+
+            var lists = await Task.WhenAll(first, second)
+                .WaitAsync(RemainingOrDefault, TestContext.Current.CancellationToken);
+
+            Assert.Equal(new[] { 3, 1, 3 }, lists[0]);
+            Assert.Equal(new[] { 4, 2 }, lists[1]);
+        }
 
         [Fact]
         public void Sink_ToSeq_must_fail_the_task_on_abrupt_termination()

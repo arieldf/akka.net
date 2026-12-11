@@ -468,7 +468,7 @@ internal sealed class ProducerController<T> : ReceiveActor, IWithTimers
 
         return CurrentState = CurrentState with
         {
-            ConfirmedSeqNr = newConfirmedSeqNr, ReplyAfterStore = newReplyAfterStore, Unconfirmed = newUnconfirmed
+            ConfirmedSeqNr = newMaxConfirmedSeqNr, ReplyAfterStore = newReplyAfterStore, Unconfirmed = newUnconfirmed
         };
     }
 
@@ -508,8 +508,8 @@ internal sealed class ProducerController<T> : ReceiveActor, IWithTimers
             }
             else if (!CurrentState.Requested && newRequestedSeqNr2 - CurrentState.RequestedSeqNr > 0)
             {
-                CurrentState.Producer.Tell(new RequestNext<T>(ProducerId, CurrentState.CurrentSeqNr, newConfirmedSeqNr,
-                    Self));
+                CurrentState.Producer.Tell(new RequestNext<T>(ProducerId, CurrentState.CurrentSeqNr,
+                    stateAfterAck.ConfirmedSeqNr, Self));
                 newRequested = true;
             }
             else

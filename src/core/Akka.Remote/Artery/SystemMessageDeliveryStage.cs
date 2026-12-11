@@ -16,6 +16,20 @@ using Akka.Streams.Stage;
 
 namespace Akka.Remote.Artery
 {
+    /// <summary>A numbered system message and the destination incarnation it was numbered for.</summary>
+    internal sealed class SequencedOutboundEnvelope(SystemMessageEnvelope message, int incarnation) : IOutboundEnvelope
+    {
+        public int Incarnation { get; } = incarnation;
+        public object Message => message;
+        public bool IsControl => true;
+        public string? SenderPath => null;
+        public Akka.Actor.ActorPath? SenderActorPath => null;
+        public string? RecipientPath => null;
+        public byte[]? RecipientPathUtf8 => null;
+        public long SenderId => 0;
+        public long RecipientId => 0;
+    }
+
     /// <summary>
     /// INTERNAL API.
     ///
@@ -387,7 +401,7 @@ namespace Akka.Remote.Artery
 
                 var seq = State.NextSeq++;
                 var envelope = new SystemMessageEnvelope(systemMessage, seq, _stage.Context.LocalAddress, elem.RecipientPath ?? string.Empty);
-                var wrapped = new OutboundEnvelope(envelope, null, null);
+                var wrapped = new SequencedOutboundEnvelope(envelope, State.CurrentIncarnation);
                 State.Buffer.Enqueue((seq, wrapped, DateTime.UtcNow));
                 _outQueue.Enqueue(wrapped);
             }

@@ -453,39 +453,24 @@ namespace Akka.Actor
 
                         // note that tasks within same phase are performed in parallel
                         var recoverEnabled = Phases[phase].Recover;
+#nullable enable
                         var result = Task.WhenAll(phaseTasks.Select(x =>
+                        {
+                            var (taskName, runTask) = x;
+                            // A callback can do synchronous work before it hands us its Task.
+                            // Dispatch each callback independently so the deadline and its siblings can run.
+                            var task = Task.Run(runTask);
+                            if (!recoverEnabled)
+                                return task;
+
+                            return task.ContinueWith(tr =>
                             {
-                                var taskName = x.Item1;
-                                var task = x.Item2;
-                                try
-                                {
-                                    // need to begin execution of task
-                                    var r = task();
-
-                                    if (recoverEnabled)
-                                    {
-                                        return r.ContinueWith(tr =>
-                                        {
-                                            if (tr.IsCanceled || tr.IsFaulted)
-                                                Log.Warning("Task [{0}] failed in phase [{1}]: {2}", taskName, phase, tr.Exception?.Flatten().Message);
-                                            return Done.Instance;
-                                        }, TaskScheduler.Default);
-                                    }
-
-                                    return r;
-                                }
-                                catch (Exception ex)
-                                {
-                                    // in case task.Start() throws
-                                    if (recoverEnabled)
-                                    {
-                                        Log.Warning("Task [{0}] failed in phase [{1}]: {2}", taskName, phase, ex.Message);
-                                        return TaskEx.Completed;
-                                    }
-
-                                    return TaskEx.FromException<Done>(ex);
-                                }
-                            }))
+                                if (tr.IsCanceled || tr.IsFaulted)
+                                    Log.Warning("Task [{0}] failed in phase [{1}]: {2}", taskName, phase, tr.Exception?.Flatten().Message);
+                                return Done.Instance;
+                            }, TaskScheduler.Default);
+                        }))
+#nullable restore
                             .ContinueWith(tr =>
                             {
                                 // forces downstream error propagation if recover is disabled

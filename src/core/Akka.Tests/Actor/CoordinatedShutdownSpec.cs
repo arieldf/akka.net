@@ -324,6 +324,44 @@ namespace Akka.Tests.Actor
             await ExpectMsgAsync("C");
         }
 
+#nullable enable
+        [Fact(DisplayName = "A shutdown deadline includes synchronous work in a task factory")]
+        public async Task Should_AdvanceAfterDeadline_When_TaskFactoryIsStillRunning()
+        {
+            var shutdown = new CoordinatedShutdown(ExtSys, new Dictionary<string, Phase>
+            {
+                ["blocking"] = new Phase(ImmutableHashSet<string>.Empty, TimeSpan.FromMilliseconds(200), true),
+                ["next"] = Phase("blocking")
+            });
+            var next = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var release = new System.Threading.ManualResetEventSlim();
+            var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            shutdown.AddTask("blocking", "synchronous", () =>
+            {
+                try { release.Wait(TimeSpan.FromSeconds(10)); }
+                finally { finished.TrySetResult(); }
+                return TaskEx.Completed;
+            });
+            shutdown.AddTask("next", "observe", () =>
+            {
+                next.TrySetResult();
+                return TaskEx.Completed;
+            });
+            var run = Task.Run(() => shutdown.Run(customReason));
+            try
+            {
+                await next.Task.WaitAsync(TimeSpan.FromSeconds(4));
+                Assert.False(finished.Task.IsCompleted);
+            }
+            finally
+            {
+                release.Set();
+                await finished.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            }
+            await run.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+#nullable restore
+
         [Fact]
         public async Task CoordinatedShutdown_must_abort_if_recover_is_off()
         {

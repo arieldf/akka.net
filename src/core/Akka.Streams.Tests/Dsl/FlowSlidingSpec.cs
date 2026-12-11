@@ -5,6 +5,8 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -23,10 +25,26 @@ namespace Akka.Streams.Tests.Dsl
     {
         private ActorMaterializer Materializer { get; }
 
-        public FlowSlidingSpec()
+        public FlowSlidingSpec(ITestOutputHelper output) : base(output)
         {
             var settings = ActorMaterializerSettings.Create(Sys).WithInputBuffer(2,16);
             Materializer = ActorMaterializer.Create(Sys, settings);
+        }
+
+        [Theory(DisplayName = "Sliding preserves previously emitted windows when advancing by one")]
+        [InlineData(2, 4)]
+        [InlineData(6, 1)]
+        [InlineData(66, 32)]
+        public async Task Should_PreserveEmittedWindows_When_AdvancingByOne(int length, int windowSize)
+        {
+            var windows = await Source.From(Enumerable.Range(0, length))
+                .Sliding(windowSize)
+                .RunWith(Sink.Seq<IEnumerable<int>>(), Materializer)
+                .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+            Assert.Equal(Math.Max(1, length - windowSize + 1), windows.Count);
+            for (var start = 0; start < windows.Count; start++)
+                Assert.Equal(Enumerable.Range(start, Math.Min(length, windowSize)), windows[start]);
         }
 
         private void Check(IEnumerable<(int, int, int)> gen)

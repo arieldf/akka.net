@@ -166,13 +166,6 @@ namespace Akka.Persistence.Embedded.Query
 
         private sealed record IdsState(string? After, bool Done);
 
-        private sealed class LiveIdsState
-        {
-            public HashSet<string> Seen { get; } = new();
-
-            public bool Wait { get; set; }
-        }
-
         /// <inheritdoc />
         public Source<string, NotUsed> CurrentPersistenceIds()
             => Source.UnfoldAsync<IdsState, IReadOnlyList<string>>(new IdsState(null, false), CurrentIdsStep)
@@ -195,15 +188,17 @@ namespace Akka.Persistence.Embedded.Query
 
         /// <inheritdoc />
         public Source<string, NotUsed> PersistenceIds()
-            => Source.UnfoldAsync<LiveIdsState, IReadOnlyList<string>>(new LiveIdsState(), LiveIdsStep)
+            => Source.UnfoldAsync<HashSet<string>?, IReadOnlyList<string>>(null, LiveIdsStep)
                 .Flatten()
                 .Named("AllPersistenceIds");
 
-        private async Task<Option<(LiveIdsState, IReadOnlyList<string>)>> LiveIdsStep(LiveIdsState state)
+        private async Task<Option<(HashSet<string>?, IReadOnlyList<string>)>> LiveIdsStep(HashSet<string>? seen)
         {
-            if (state.Wait)
+            // The unfold seed is shared by all materializations. Allocate the set on the first pull.
+            if (seen is null)
+                seen = new HashSet<string>();
+            else
                 await Delay().ConfigureAwait(false);
-            state.Wait = true;
 
             var take = _settings.MaxBufferSize;
             var fresh = new List<string>();
@@ -213,7 +208,7 @@ namespace Akka.Persistence.Embedded.Query
                 var page = await RunAsync(connection => _sql.ReadPersistenceIdsPage(connection, after, take)).ConfigureAwait(false);
                 foreach (var id in page)
                 {
-                    if (state.Seen.Add(id))
+                    if (seen.Add(id))
                         fresh.Add(id);
                 }
 
@@ -223,7 +218,7 @@ namespace Akka.Persistence.Embedded.Query
                 after = page[^1];
             }
 
-            return Next(state, fresh);
+            return Next<HashSet<string>?, string>(seen, fresh);
         }
 
         // ---- by persistence id ---------------------------------------------------------------------

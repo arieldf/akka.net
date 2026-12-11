@@ -102,8 +102,6 @@ namespace Akka.Tests.IO
                     stored = true;
                     serverCertificate = TlsCertificateLoader.LoadFromStore(
                         generatedCertificate.Thumbprint, validOnly: false);
-                    store.Remove(generatedCertificate);
-                    stored = false;
                 }
                 else
                 {
@@ -111,24 +109,7 @@ namespace Akka.Tests.IO
                 }
 
                 using (serverCertificate)
-                {
-                    using var listener = new TcpListener(IPAddress.Loopback, 0);
-                    listener.Start();
-                    var endpoint = (IPEndPoint)listener.LocalEndpoint;
-                    var peerTask = AcceptAndAuthenticateAsync(listener, serverCertificate, SslProtocols.Tls12);
-                    var peerPolicy = TlsPeerPolicy.PinnedCertificates(serverCertificate.Thumbprint)
-                        .And(TlsCertificateValidation.ValidateHostname("localhost"));
-                    var commander = CreateTestProbe();
-
-                    commander.Send(Sys.Tcp(), new Tcp.Connect(endpoint)
-                    {
-                        Tls = TlsClientSettings.ServerOnly(peerPolicy).WithTargetHost("localhost")
-                    });
-
-                    await commander.ExpectMsgAsync<Tcp.Connected>(TestTimeout);
-                    await peerTask.WaitAsync(TestTimeout);
-                    await AbortConnectionAsync(commander, commander.LastSender);
-                }
+                    await AssertCertificateHandshakeAsync(serverCertificate, generatedCertificate.Thumbprint);
             }
             finally
             {
@@ -137,6 +118,45 @@ namespace Akka.Tests.IO
                 File.Delete(path);
                 CryptographicOperations.ZeroMemory(pfx);
             }
+        }
+
+        [Fact(DisplayName = "An installed store key should finish a handshake after its source selects a newer certificate")]
+        public async Task Should_CompleteHandshakeWithHeldStoreCertificate_When_SourceSelectsRenewal()
+        {
+            using var fixture = SourceFixture.Open("store");
+            var old = fixture.Make(-60, 60, true, TlsTestCertificates.ServerAuth);
+            var renewed = fixture.Make(-30, 180, true, TlsTestCertificates.ServerAuth);
+            fixture.Add(old);
+            await fixture.RefreshAsync();
+            var held = fixture.Source.GetCertificate(TlsCertificateRole.Server, Sys.Log);
+
+            fixture.Add(renewed);
+            await fixture.RefreshAsync();
+            var selected = fixture.Source.GetCertificate(TlsCertificateRole.Server, Sys.Log);
+            Assert.Equal(renewed.Thumbprint, selected.Thumbprint);
+
+            await AssertCertificateHandshakeAsync(held, old.Thumbprint);
+            fixture.Remove(old);
+            await AssertCertificateHandshakeAsync(selected, renewed.Thumbprint);
+        }
+
+        private async Task AssertCertificateHandshakeAsync(X509Certificate2 certificate, string expectedThumbprint)
+        {
+            using var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            var endpoint = (IPEndPoint)listener.LocalEndpoint;
+            var peerTask = AcceptAndAuthenticateAsync(listener, certificate, SslProtocols.Tls12);
+            var peerPolicy = TlsPeerPolicy.PinnedCertificates(expectedThumbprint)
+                .And(TlsCertificateValidation.ValidateHostname("localhost"));
+            var commander = CreateTestProbe();
+            commander.Send(Sys.Tcp(), new Tcp.Connect(endpoint)
+            {
+                Tls = TlsClientSettings.ServerOnly(peerPolicy).WithTargetHost("localhost")
+            });
+
+            await commander.ExpectMsgAsync<Tcp.Connected>(TestTimeout);
+            await peerTask.WaitAsync(TestTimeout);
+            await AbortConnectionAsync(commander, commander.LastSender);
         }
 
         [Fact(DisplayName = "Should_Keep_Plain_TCP_Connections_Working_Without_TLS_Settings")]

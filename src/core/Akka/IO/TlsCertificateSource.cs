@@ -83,6 +83,8 @@ namespace Akka.IO
     /// a handshake in flight may still hold it; the runtime releases it when it is no longer used. It disposes only a
     /// certificate it read and found unusable, and never returned. The caller must not dispose a certificate the
     /// source returned. A certificate from <see cref="FromCallback"/> belongs to the caller.
+    /// A store-backed certificate needs continued access to its private key. Keep the key installed until
+    /// handshakes that selected the older certificate have completed or timed out.
     /// </para>
     /// </remarks>
     public sealed class TlsCertificateSource

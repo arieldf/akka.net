@@ -114,6 +114,20 @@ namespace Akka.Tests.Routing
             await second.ExpectNoMsgAsync(50.Milliseconds());
         }
 
+        [Fact(DisplayName = "Should forward a routee failure to the tail-chopping sender")]
+        public async Task Should_ForwardFailure_When_RouteeRepliesWithFailure()
+        {
+            var routee = CreateTestProbe();
+            var sender = CreateTestProbe();
+            var router = Sys.ActorOf(new TailChoppingGroup(new[] { routee.Ref.Path.ToString() },
+                5.Seconds(), 50.Milliseconds()).Props());
+            sender.Send(router, "request");
+            await routee.ExpectMsgAsync("request", 3.Seconds());
+            var cause = new InvalidOperationException("routee failed");
+            routee.Reply(new Status.Failure(cause));
+            Assert.Same(cause, (await sender.ExpectMsgAsync<Status.Failure>(3.Seconds())).Cause);
+        }
+
         private IActorRef CreateGroup(TestProbe first, TestProbe second, TimeSpan within) =>
             Sys.ActorOf(new TailChoppingGroup(
                 new[] { first.Ref.Path.ToString(), second.Ref.Path.ToString() }, within, 50.Milliseconds()).Props());

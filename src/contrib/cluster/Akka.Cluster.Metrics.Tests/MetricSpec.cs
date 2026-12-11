@@ -246,6 +246,21 @@ namespace Akka.Cluster.Metrics.Tests
             mergedGossip.NodeMetricsFor(m2.Address).Value.Timestamp.Should().Be(m2Updated.Timestamp);
         }
 
+        [Fact(DisplayName = "Should preserve a node's moving average across repeated gossip")]
+        public void Should_PreserveMovingAverage_When_GossipIsDuplicateOrOlder()
+        {
+            var address = new Address("akka", "sys", "a", 2554);
+            NodeMetrics Sample(long timestamp, int value) => new(address, timestamp,
+                new[] { NodeMetrics.Types.Metric.Create("load", value, 0.5).Value });
+
+            var initial = MetricsGossip.Empty + Sample(1, 0);
+            var current = initial + Sample(2, 20) + Sample(3, 40);
+            var merged = initial.Merge(current).Merge(current).Merge(initial);
+
+            merged.NodeMetricsFor(address).Value.Timestamp.Should().Be(3);
+            merged.NodeMetricsFor(address).Value.Metric("load").Value.SmoothValue.Should().Be(25);
+        }
+
         [Fact]
         public void MetricGossip_should_get_the_current_NodeMetrics_if_it_exists_in_the_local_nodes()
         {

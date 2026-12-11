@@ -208,6 +208,19 @@ namespace Akka.Persistence.Embedded.Tests.Snapshot
             row[8].Should().Be(7301L);
         }
 
+        [Fact(DisplayName = "A failed replacement preserves the previously committed snapshot")]
+        public async Task Should_preserve_snapshot_when_saving_a_replacement_fails()
+        {
+            const string pid = "failed-replacement";
+            await SaveAsync(pid, 3, T0, "original");
+            var probe = CreateTestProbe();
+            SnapshotStore.Tell(new SaveSnapshot(new SnapshotMetadata(pid, 3, T5), new UnserializableEvent("x")), probe.Ref);
+            await probe.ExpectMsgAsync<SaveSnapshotFailure>(Timeout);
+
+            var loaded = await LoadAsync(pid, SnapshotSelectionCriteria.Latest);
+            loaded!.Snapshot.Should().Be(new TestEvent("original"));
+        }
+
         [Fact(DisplayName = "Should_fail_the_save_cleanly_When_the_snapshot_cannot_be_serialized")]
         public async Task Should_fail_the_save_cleanly_When_the_snapshot_cannot_be_serialized()
         {

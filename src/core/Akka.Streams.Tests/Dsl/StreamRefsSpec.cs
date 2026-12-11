@@ -564,6 +564,25 @@ namespace Akka.Streams.Tests
             await first.ExpectCompleteAsync();
         }
 
+        [Fact(DisplayName = nameof(Should_CompleteWhenFinalBufferedElementConsumesLastDemand))]
+        public async Task Should_CompleteWhenFinalBufferedElementConsumesLastDemand()
+        {
+            var partner = CreateTestProbe();
+            var sink = new SourceRefImpl<string>(partner.Ref).Source
+                .RunWith(this.SinkProbe<string>(), Materializer);
+            await sink.RequestAsync(1);
+            await partner.ExpectMsgAsync<CumulativeDemand>();
+            var receiver = partner.LastSender;
+            partner.Send(receiver, new SequencedOnNext(0, "one"));
+            partner.Send(receiver, new SequencedOnNext(1, "two"));
+            partner.Send(receiver, new RemoteStreamCompleted(2));
+            await sink.ExpectNextAsync("one");
+            await sink.ExpectNoMsgAsync(TimeSpan.FromMilliseconds(100));
+            await sink.RequestAsync(1);
+            await sink.ExpectNextAsync("two");
+            await sink.ExpectCompleteAsync();
+        }
+
         // The tests below use a TestProbe as the SourceRef's partner, so they can observe the demand the
         // stage sends and terminate the partner without a final RemoteStreamCompleted/RemoteStreamFailure.
         // That makes per-stream StreamRefAttributes observable without any remoting. See issue #8878.

@@ -5,6 +5,7 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+#nullable enable warnings
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -42,10 +43,11 @@ namespace Akka.Actor.Internal
         protected AbstractStash(IActorContext context)
         {
             var actorCell = (ActorCell)context;
-            _mailbox = actorCell.Mailbox.MessageQueue as IDequeBasedMessageQueueSemantics;
+            var mailbox = actorCell.Mailbox;
+            _mailbox = mailbox?.MessageQueue as IDequeBasedMessageQueueSemantics;
             if (_mailbox == null)
             {
-                var message = $"DequeBasedMailbox required, got: {actorCell.Mailbox.GetType().Name}\n" +
+                var message = $"DequeBasedMailbox required, got: {mailbox?.GetType().Name ?? "no mailbox"}\n" +
                     "An (unbounded) deque-based mailbox can be configured as follows:\n" +
                     "my-custom-mailbox {\n" +
                     "    mailbox-type = \"Akka.Dispatch.UnboundedDequeBasedMailbox\"\n" +
@@ -124,7 +126,24 @@ namespace Akka.Actor.Internal
         /// </para>
         /// The stash is guaranteed to be empty after calling <see cref="UnstashAll()"/>.
         /// </summary>
-        public void UnstashAll() => UnstashAll(_ => true);
+        public void UnstashAll()
+        {
+            if (_theStash.Count == 0)
+                return;
+
+            try
+            {
+                // Prepending newest first restores FIFO order without buffering the envelopes.
+                for (var node = _theStash.Last; node != null; node = node.Previous)
+                {
+                    EnqueueFirst(node.Value);
+                }
+            }
+            finally
+            {
+                _theStash = new LinkedList<Envelope>();
+            }
+        }
 
         /// <summary>
         /// INTERNA API
@@ -147,6 +166,7 @@ namespace Akka.Actor.Internal
 
             try
             {
+                // User predicates can modify the stash, so retain the snapshot on this path.
                 foreach (var item in _theStash.Reverse().Where(filterPredicate))
                     EnqueueFirst(item);
             }

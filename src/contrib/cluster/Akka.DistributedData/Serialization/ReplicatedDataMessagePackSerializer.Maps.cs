@@ -5,6 +5,7 @@
 #nullable enable
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Runtime.Serialization;
@@ -82,6 +83,9 @@ internal sealed partial class ReplicatedDataMessagePackSerializer
 
     private object WriteMap(MapKind kind, object message, Type key, Type? value, ElementBuffer? buffer = null)
     {
+        if (key == typeof(byte[]))
+            throw new SerializationException("V2 replicated dictionaries require keys with stable value equality. Convert byte[] keys to a string such as Base64.");
+
         var descriptor = DescribeMap(kind, message, key, value);
         return VisitMapValue(kind, message, descriptor.Key, descriptor.Value, buffer);
     }
@@ -181,8 +185,9 @@ internal sealed partial class ReplicatedDataMessagePackSerializer
                 return new CrdtDictionaryWire(WriteORSet(map.KeySet, keyType, buffer!), entries, valueType,
                     keys.Select(key => WriteMapValue(map.ValueMap[key], valueType, false, buffer!, compressSets)).ToArray());
             case CrdtDictionaryWire map:
-                return new ORDictionary<TKey, TValue>(ReadORSet<TKey>(map.KeySet, keyType),
-                    Pairs<TKey, TValue, CrdtElementWire>(map.EntryKeys, keyType, map.Values,
+                var state = ReadORSet<TKey>(map.KeySet, keyType);
+                return new ORDictionary<TKey, TValue>(state,
+                    Pairs<TKey, TValue, CrdtElementWire>(state, map.EntryKeys, keyType, map.Values,
                         value => ReadMapState<TValue>(value, valueType)));
             case CrdtDictionaryKeyWire key:
                 return new ORDictionaryKey<TKey, TValue>(key.Id);
@@ -205,8 +210,9 @@ internal sealed partial class ReplicatedDataMessagePackSerializer
                 return new CrdtLWWDictionaryWire(WriteORSet(underlying.KeySet, keyType, buffer!), entries, valueType,
                     keys.Select(key => WriteRegister(underlying.ValueMap[key], valueType.Element!, buffer!)).ToArray());
             case CrdtLWWDictionaryWire map:
-                return new LWWDictionary<TKey, T>(new ORDictionary<TKey, LWWRegister<T>>(ReadORSet<TKey>(map.KeySet, keyType),
-                    Pairs<TKey, LWWRegister<T>, CrdtRegisterWire>(map.EntryKeys, keyType, map.Values,
+                var state = ReadORSet<TKey>(map.KeySet, keyType);
+                return new LWWDictionary<TKey, T>(new ORDictionary<TKey, LWWRegister<T>>(state,
+                    Pairs<TKey, LWWRegister<T>, CrdtRegisterWire>(state, map.EntryKeys, keyType, map.Values,
                         item => ReadRegister<T>(item, valueType.Element!))));
             case CrdtLWWDictionaryKeyWire key:
                 return new LWWDictionaryKey<TKey, T>(key.Id);
@@ -227,8 +233,9 @@ internal sealed partial class ReplicatedDataMessagePackSerializer
                 return new CrdtPNDictionaryWire(WriteORSet(underlying.KeySet, keyType, buffer!), entries,
                     keys.Select(key => underlying.ValueMap[key]).ToArray());
             case CrdtPNDictionaryWire map:
-                return new PNCounterDictionary<TKey>(new ORDictionary<TKey, PNCounter>(ReadORSet<TKey>(map.KeySet, keyType),
-                    Pairs<TKey, PNCounter, PNCounter>(map.EntryKeys, keyType, map.Values, static item => item)));
+                var state = ReadORSet<TKey>(map.KeySet, keyType);
+                return new PNCounterDictionary<TKey>(new ORDictionary<TKey, PNCounter>(state,
+                    Pairs<TKey, PNCounter, PNCounter>(state, map.EntryKeys, keyType, map.Values, static item => item)));
             case MapDeltaRead delta:
                 return new PNCounterDictionary<TKey>.PNCounterDictionaryDelta(ReadMapDelta<TKey, PNCounter>(delta, keyType, valueType));
             default:
@@ -247,8 +254,9 @@ internal sealed partial class ReplicatedDataMessagePackSerializer
                 return new CrdtMultiDictionaryWire(WriteORSet(underlying.KeySet, keyType, buffer!), entries, valueType,
                     keys.Select(key => WriteORSet(underlying.ValueMap[key], valueType.Element!, buffer!)).ToArray(), dictionary.DeltaValues);
             case CrdtMultiDictionaryWire map:
-                return new ORMultiValueDictionary<TKey, T>(new ORDictionary<TKey, ORSet<T>>(ReadORSet<TKey>(map.KeySet, keyType),
-                    Pairs<TKey, ORSet<T>, CrdtORSetWire>(map.EntryKeys, keyType, map.Values,
+                var state = ReadORSet<TKey>(map.KeySet, keyType);
+                return new ORMultiValueDictionary<TKey, T>(new ORDictionary<TKey, ORSet<T>>(state,
+                    Pairs<TKey, ORSet<T>, CrdtORSetWire>(state, map.EntryKeys, keyType, map.Values,
                         item => ReadORSet<T>(item, valueType.Element!))), map.WithValueDeltas);
             case CrdtMultiDictionaryKeyWire key:
                 return new ORMultiValueDictionaryKey<TKey, T>(key.Id);
@@ -260,10 +268,41 @@ internal sealed partial class ReplicatedDataMessagePackSerializer
         }
     }
 
-    private ImmutableDictionary<TKey, TValue> Pairs<TKey, TValue, TWire>(CrdtElementsWire entries, CrdtTypeWire keyType,
-        TWire[] values, Func<TWire, TValue> read) where TKey : notnull
+    private TKey[] ReadMapKeys<TKey>(ORSet<TKey> state, CrdtElementsWire entries, CrdtTypeWire keyType)
+        where TKey : notnull
     {
         var keys = Values<TKey>(entries, keyType);
+        if (typeof(TKey) != typeof(byte[]))
+            return keys;
+
+        // Older V2 writers stored the same array twice, once in the causal key set
+        // and once in the value map. Share its instance within this decoded record.
+        var byContent = new Dictionary<string, TKey>(StringComparer.Ordinal);
+        foreach (var key in state)
+        {
+            var content = Convert.ToBase64String((byte[])(object)key);
+            if (byContent.ContainsKey(content))
+                throw new SerializationException("Cannot recover the identity of duplicate byte[] dictionary keys.");
+            byContent.Add(content, key);
+        }
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < keys.Length; i++)
+        {
+            var content = Convert.ToBase64String((byte[])(object)keys[i]);
+            if (!seen.Add(content))
+                throw new SerializationException("Cannot recover the identity of duplicate byte[] dictionary keys.");
+            if (byContent.TryGetValue(content, out var existing))
+                keys[i] = existing;
+        }
+
+        return keys;
+    }
+
+    private ImmutableDictionary<TKey, TValue> Pairs<TKey, TValue, TWire>(ORSet<TKey> state, CrdtElementsWire entries, CrdtTypeWire keyType,
+        TWire[] values, Func<TWire, TValue> read) where TKey : notnull
+    {
+        var keys = ReadMapKeys(state, entries, keyType);
         if (keys.Length != values.Length)
             throw new SerializationException("Replicated-data entry keys and values must have equal counts.");
 
@@ -407,10 +446,10 @@ internal sealed partial class ReplicatedDataMessagePackSerializer
             var state = ReadORSet<TKey>(entry.Underlying, keyType);
             if (entry.Operation == 3)
                 return new ORDictionary<TKey, TValue>.UpdateDeltaOperation(new ORSet<TKey>.AddDeltaOperation(state),
-                    Pairs<TKey, IReplicatedData, CrdtElementWire>(entry.Keys, keyType, entry.Values,
+                    Pairs<TKey, IReplicatedData, CrdtElementWire>(state, entry.Keys, keyType, entry.Values,
                         item => ReadMapValue(item, valueType, true)));
 
-            var keys = Values<TKey>(entry.Keys, keyType);
+            var keys = ReadMapKeys(state, entry.Keys, keyType);
             return entry.Operation switch
             {
                 0 when keys.Length == 1 && entry.Values.Length == 1 =>

@@ -37,6 +37,46 @@ public sealed class ReplicatedDataMessagePackBoundarySpec(ITestOutputHelper outp
     private static readonly ORSetKey<Order> Orders = new("orders");
     private static readonly ORDictionaryKey<string, ORSet<Order>> OrderMap = new("order-map");
 
+    [Fact(DisplayName = "Should recover each legacy byte-array dictionary record for migration")]
+    public void Should_RecoverMapAndPut_When_LegacyByteKeysAreUnambiguous()
+    {
+        // Produced by the V2 writer at 33d9226f0. The same key was encoded separately
+        // in the causal set and the entry list.
+        const string historicalMap = "H4sIAAAAAAAA/2thnCo9eUlidnbi8sSi5IzMstSJk1fm5Ccn5mTkF5ecNbAUnMg48Qij1sSJjEyTpEEsZg6WiZMWuhwGANaGx/E6AAAA";
+        const string historicalPut = "gQGEARsCCAORhAEAApUbk6Rha2thp2FyY2hpdmWRk6lsb2NhbGhvc3TNMDkRkQGRxAEqkZEBA5IbkcQBKgSRkqFEwwTC";
+        var snapshot = Assert.IsType<ORDictionary<byte[], Flag>>(
+            Sys.Serialization.Deserialize(Convert.FromBase64String(historicalMap), 51, "H"));
+        var put = Assert.IsType<ORDictionary<byte[], Flag>.PutDeltaOperation>(
+            Sys.Serialization.Deserialize(Convert.FromBase64String(historicalPut), 51, "Ha"));
+        foreach (var map in new[] { snapshot, ORDictionary<byte[], Flag>.Empty.MergeDelta(put) })
+        {
+            var key = Assert.Single(map.Keys);
+            Assert.Same(key, Assert.Single(map.Entries).Key);
+            Assert.Equal(new byte[] { 42 }, key);
+            Assert.True(map[key].Enabled);
+            Assert.False(map.ContainsKey(new byte[] { 42 }));
+        }
+    }
+
+    [Fact(DisplayName = "Should reject writes with byte-array dictionary keys and keep byte-array values available")]
+    public void Should_RejectMapAndDeltaWrites_When_KeyRequiresReferenceIdentity()
+    {
+        var node = Cluster.Cluster.Get(Sys).SelfUniqueAddress;
+        var map = ORDictionary<byte[], Flag>.Empty.SetItem(node, new byte[] { 42 }, Flag.True);
+        foreach (var message in new object[] { map, map.Delta! })
+        {
+            var serializer = Sys.Serialization.FindSerializerFor(message);
+            var error = Assert.Throws<SerializationException>(() => serializer.ToBinary(message));
+            Assert.Contains("stable value equality", error.Message);
+        }
+
+        var migrated = ORDictionary<string, Flag>.Empty.SetItem(node, Convert.ToBase64String(map.Keys.Single()), Flag.True);
+        RoundTrip(migrated, "H");
+        var value = new LWWRegister<byte[]>(node, new byte[] { 42 }, 1);
+        var bytes = Sys.Serialization.FindSerializerFor(value).ToBinary(value);
+        Assert.Equal(value.Value, Assert.IsType<LWWRegister<byte[]>>(Sys.Serialization.Deserialize(bytes, 51, "E")).Value);
+    }
+
     [Fact(DisplayName = "Should_RoundTripGeneratedElements_When_DynamicTypeLoadingIsOff")]
     public void Should_RoundTripGeneratedElements_When_DynamicTypeLoadingIsOff()
     {

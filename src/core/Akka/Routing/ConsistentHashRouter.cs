@@ -5,6 +5,8 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+#nullable enable warnings
+
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -167,23 +169,16 @@ namespace Akka.Routing
 
             ConsistentHash<ConsistentRoutee> UpdateConsistentHash()
             {
-                // update consistentHash when routees are changed
-                // changes to routees are rare when no changes this is a quick operation
-                var oldConsistHashTuple = _consistentHashRef.Value;
-                var oldRoutees = oldConsistHashTuple.Item1;
-                var oldConsistentHash = oldConsistHashTuple.Item2;
+                var cached = _consistentHashRef.Value;
+                var cachedRoutees = cached.Item1;
+                // Router passes the same array between membership changes.
+                if (ReferenceEquals(routees, cachedRoutees) ||
+                    (cachedRoutees != null && routees.SequenceEqual(cachedRoutees)))
+                    return cached.Item2;
 
-                if (oldRoutees == null || !routees.SequenceEqual(oldRoutees))
-                {
-                    // when other instance, same content, no need to re-hash, but try to set routees
-                    var consistentHash = routees == oldRoutees
-                        ? oldConsistentHash
-                        : ConsistentHash.Create(routees.Select(x => new ConsistentRoutee(x, _selfAddress)), _vnodes);
-                    //ignore, don't update, in case of CAS failure
-                    _consistentHashRef.CompareAndSet(oldConsistHashTuple, Tuple.Create(routees, consistentHash));
-                    return consistentHash;
-                }
-                return oldConsistentHash;
+                var consistentHash = ConsistentHash.Create(routees.Select(x => new ConsistentRoutee(x, _selfAddress)), _vnodes);
+                _consistentHashRef.CompareAndSet(cached, Tuple.Create(routees, consistentHash));
+                return consistentHash;
             }
 
             Routee Target(object hashData)

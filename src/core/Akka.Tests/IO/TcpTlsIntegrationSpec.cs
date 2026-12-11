@@ -37,11 +37,18 @@ namespace Akka.Tests.IO
         {
         }
 
-        [Theory(DisplayName = "Should_Exchange_Bytes_And_Preserve_Confirmed_Half_Close_Over_TLS")]
+        [Theory(DisplayName = "Should_Exchange_Bytes_And_Confirm_Close_Using_Negotiated_TLS_Version")]
         [InlineData(SslProtocols.Tls12)]
         [InlineData(SslProtocols.Tls13)]
-        public async Task Should_exchange_bytes_and_preserve_confirmed_half_close_over_tls(SslProtocols protocol)
+        public async Task Should_exchange_bytes_and_confirm_close_using_negotiated_tls_version(SslProtocols protocol)
         {
+            if (protocol == SslProtocols.Tls13)
+            {
+                Assert.SkipWhen(OperatingSystem.IsMacOS(), ".NET 10 on macOS supports TLS 1.3 only on the client.");
+                Assert.SkipWhen(OperatingSystem.IsWindows() && !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 20348),
+                    "TLS 1.3 requires Windows 11 or Windows Server 2022 and later.");
+            }
+
             using var serverCertificate = CreateCertificate("localhost", server: true);
             using var listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
@@ -62,9 +69,13 @@ namespace Akka.Tests.IO
             ((IPEndPoint)connected.RemoteAddress).Port.Should().Be(endpoint.Port);
             connectionHandler.Send(connection, Tcp.Write.Create(Encoding.UTF8.GetBytes("from Akka")));
             connectionHandler.Send(connection, new Tcp.Register(connectionHandler.Ref));
-            connectionHandler.Send(connection, Tcp.ConfirmedClose.Instance);
+            // TLS 1.2 requires the peer to close its own write side on receiving close_notify.
+            if (protocol == SslProtocols.Tls12)
+                await ExpectPayloadAsync(connectionHandler, "from peer");
 
-            await ExpectPayloadAsync(connectionHandler, "from peer");
+            connectionHandler.Send(connection, Tcp.ConfirmedClose.Instance);
+            if (protocol == SslProtocols.Tls13)
+                await ExpectPayloadAsync(connectionHandler, "from peer");
             await connectionHandler.ExpectMsgAsync<Tcp.ConfirmedClosed>(TestTimeout);
             await ExpectTerminatedAsync(connection, TestTimeout);
             await peerTask.WaitAsync(TestTimeout);
@@ -694,10 +705,14 @@ namespace Akka.Tests.IO
             var request = new byte[Encoding.UTF8.GetByteCount(expectedRequest)];
             await ssl.ReadExactlyAsync(request, cancellation.Token);
             Encoding.UTF8.GetString(request).Should().Be(expectedRequest);
-            (await ssl.ReadAsync(new byte[1], cancellation.Token)).Should().Be(0);
+            if (protocol == SslProtocols.Tls13)
+                (await ssl.ReadAsync(new byte[1], cancellation.Token)).Should().Be(0);
 
             await ssl.WriteAsync(Encoding.UTF8.GetBytes(response), cancellation.Token);
             await ssl.FlushAsync(cancellation.Token);
+
+            if (protocol == SslProtocols.Tls12)
+                (await ssl.ReadAsync(new byte[1], cancellation.Token)).Should().Be(0);
             await ssl.ShutdownAsync();
             socket.Shutdown(SocketShutdown.Send);
         }

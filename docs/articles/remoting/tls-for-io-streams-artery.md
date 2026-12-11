@@ -67,7 +67,11 @@ An outgoing graph's connection materialized value completes after authentication
 
 [!code-csharp[TlsStreamsClient](../../../src/core/Akka.Docs.Tests/Streams/StreamTcpTlsDocTests.cs?name=tls-client)]
 
-TLS does not change Streams back-pressure or half-close behavior. Accepted connections still expose the same bidirectional byte flow, so completing its write side leaves the read side available when half-close is enabled. See [Working With Streaming IO](../streams/workingwithstreamingio.md) for the TCP Streams API and graph patterns.
+TLS preserves Streams back-pressure. With half-close enabled, completing the write side sends a TLS `close_notify`. Under TLS 1.2 the peer must respond by closing its own write side, so exchange any expected application response before completing the write side. TLS 1.3 allows the peer to finish sending a response after receiving `close_notify`. The negotiated protocol and the platform TLS implementation determine which behavior is available. [TLS 1.2 closure alerts](https://www.rfc-editor.org/rfc/rfc5246#section-7.2.1) · [TLS 1.3 closure alerts](https://www.rfc-editor.org/rfc/rfc8446#section-6.1)
+
+On macOS, .NET 10 offers TLS 1.3 for clients through an opt-in implementation. Its `SslStream` server cannot negotiate TLS 1.3. [TLS support in .NET 10](https://learn.microsoft.com/dotnet/core/whats-new/dotnet-10/libraries#tls-13-for-macos-client)
+
+For TCP Streams APIs and graph patterns, see [Working With Streaming IO](../streams/workingwithstreamingio.md).
 
 ## Use TLS With Artery Remoting
 

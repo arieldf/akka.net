@@ -60,4 +60,17 @@ Six public GitHub searches repeated on December 11, 2026 covered open issues and
 
 The parallel correctness review’s vacant-leadership fix changes another method in `ClusterEvent.cs`. Its commit `f5fe61357` and the member-diff commit `a56e1693d28e` merged cleanly in both orders. [Branch verification](pull-requests/verification.md)
 
-The final check on December 11, 2026 found upstream `dev` at `7e1730f02794`, three commits beyond the reviewed base. They changed the LMDB flush-on-stop test and multi-node output handling, and removed the old ASP.NET sample. All nine implementation branches applied to that revision with identical patch contents. The pending log-parsing brief now calls for a whole-adapter comparison with the merged output reader. [LMDB test #9240](https://github.com/akkadotnet/akka.net/pull/9240) · [Multi-node output #9237](https://github.com/akkadotnet/akka.net/pull/9237) · [Sample removal #7457](https://github.com/akkadotnet/akka.net/pull/7457)
+The nine-branch check on December 11, 2026 found upstream `dev` at `7e1730f02794`, three commits beyond the reviewed base. They changed the LMDB flush-on-stop test and multi-node output handling, and removed the old ASP.NET sample. All nine implementation branches applied to that revision with identical patch contents. The pending log-parsing brief now calls for a whole-adapter comparison with the merged output reader. [LMDB test #9240](https://github.com/akkadotnet/akka.net/pull/9240) · [Multi-node output #9237](https://github.com/akkadotnet/akka.net/pull/9237) · [Sample removal #7457](https://github.com/akkadotnet/akka.net/pull/7457)
+
+## Reminder overview and hosting conversion
+
+Before implementing these two changes, we screened 61 open upstream PRs. Seven targeted GitHub searches across open issues and PRs returned zero matches. The implementation base was `b39399c4c`. [Reviewed upstream revision](https://github.com/akkadotnet/akka.net/commit/b39399c4c2a6034a283a906e67f3ef6a82e23738)
+
+The reminder searches used `GetRemindersOverviewAsync`, `"reminder overview"`, `InMemoryReminderStorage`, and `"in-memory" "reminder" performance`. The hosting searches used `ConfigurationHoconAdapter`, `ToHocon`, and `"configuration" "GetChildren"`. Each query was scoped to open issues and PRs in this repository. [Reminder method search](https://api.github.com/search/issues?q=repo%3Aakkadotnet%2Fakka.net+is%3Aopen+GetRemindersOverviewAsync) · [Hosting adapter search](https://api.github.com/search/issues?q=repo%3Aakkadotnet%2Fakka.net+is%3Aopen+ConfigurationHoconAdapter)
+
+| Finding | Closest upstream changes |
+|---|---|
+| [In-memory reminder overview](pull-requests/ready/reminder-overview.md) | Merged PR #9241 changed `DefaultShardRegionResolver` to use shard-region proxies. Its four changed files are disjoint from the overview patch. [#9241 changed files](https://github.com/akkadotnet/akka.net/pull/9241/files) |
+| [Hosting configuration conversion](pull-requests/ready/hosting-config-conversion.md) | Open PR #8790 adds .NET MAUI hosting and an AOT check. Open PR #8873 backports xUnit 2 sender isolation. We compared their 35 and 16 changed files with the performance branches. Neither PR touched any of the 37 performance paths. [#8790 changed files](https://github.com/akkadotnet/akka.net/pull/8790/files) · [#8873 changed files](https://github.com/akkadotnet/akka.net/pull/8873/files) |
+
+The two new patches also had zero changed-file overlaps with 83 local branches from the parallel correctness review. [Git verification](pull-requests/verification.md) · [Reminder and hosting validation](validation/reminder-overview-hosting.md)

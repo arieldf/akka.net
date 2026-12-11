@@ -1,8 +1,8 @@
 # Performance pull requests
 
-Each implementation branch contains one commit directly on `33d9226f02982fad4faafcc9002b14b0ff406a9c`, the reviewed `dev` revision. Each carries its production change, its regression tests and a runnable BenchmarkDotNet workload. The nine branches change disjoint files and can target upstream `dev` in any order. All nine also apply to upstream `dev` at `7e1730f02794` with identical patch contents. The `review/performance` branch collects the working changes, benchmarks, prior tracker checks and submission material for local use.
+Each of the eleven local branches contains one production change, its regression tests and a runnable BenchmarkDotNet workload in one commit. The first nine have parent `33d9226f02982fad4faafcc9002b14b0ff406a9c`. The reminder and hosting branches have parent `b39399c4c2a6034a283a906e67f3ef6a82e23738`. All eleven apply to that newer upstream revision with identical patch contents. Together they touch 37 distinct files. The `review/performance` branch collects the changes, benchmarks, tracker checks and PR material. [Branch verification](verification.md)
 
-## Nine implementation branches
+## Eleven implementation branches
 
 The first column links to a PR body that can be copied as written, including the scope, baseline measurements, controls and reproduction commands. The matching commit subject supplies the title.
 
@@ -17,25 +17,25 @@ The first column links to a PR body that can be copied as written, including the
 | [Skip the membership event diff when gossip shares its member set](ready/membership-event-diff.md) | `feature/perf-membership-event-diff` | `a56e1693d28e` |
 | [Reuse the consistent hash ring for a stable routee array](ready/consistent-hash-routees.md) | `feature/perf-consistent-hash-routees` | `72acd6fb7e38` |
 | [Reuse the remaining entity set during constant-rate sharding recovery](ready/remembered-entity-recovery.md) | `feature/perf-remembered-entity-recovery` | `87b86496dffb` |
+| [Compute in-memory reminder overviews in one pass](ready/reminder-overview.md) | `feature/perf-reminder-overview` | `823aae0d84df` |
+| [Reuse section children when converting hosting configuration to HOCON](ready/hosting-config-conversion.md) | `feature/perf-hosting-config-conversion` | `09a0500e8304` |
 
-The measured performance comparisons and individual-branch checks are recorded separately. The original A/B comparisons used the production patches. While preparing PRs, the Sliding and Sink.Seq benchmarks moved into independent fixtures, and the reliable delivery and GCounter workloads moved from the review harnesses into their respective repository benchmark projects. Each branch can compile its benchmarks using its own dependencies. [Branch verification](verification.md) · [Streams and delivery measurements](../validation/README.md) · [Cluster routing and GCounter measurements](../validation/cluster.md) · [Consistent hashing, membership events and remembered entities](../validation/routing-membership-recovery.md)
+The measured performance comparisons and individual-branch checks are recorded separately. The original A/B comparisons used the production patches. While preparing PRs, the Sliding and Sink.Seq benchmarks moved into independent fixtures, and the reliable delivery and GCounter workloads moved from the review harnesses into their respective repository benchmark projects. Each branch can compile its benchmarks using its own dependencies. [Branch verification](verification.md) · [Streams and delivery measurements](../validation/README.md) · [Cluster routing and GCounter measurements](../validation/cluster.md) · [Consistent hashing, membership events and remembered entities](../validation/routing-membership-recovery.md) · [Reminder overview and hosting conversion](../validation/reminder-overview-hosting.md)
 
-## Remaining findings
+## Thirteen remaining findings
 
-Each brief identifies one future change, its source location, measured workload, relevant upstream work and the next test or decision. Eleven have a scoped follow-up. Three are on hold because the workload evidence is mixed or incomplete. The classic remoting finding has an existing upstream PR. Branch names for future implementations can follow `feature/perf-<brief filename without .md>`. Each brief is a one-file commit with the same reviewed base as the implementation branches. Use `git show <brief-commit>` to retrieve it independently. The shared experiment sources and results are available on `review/performance`.
+Nine findings have scoped follow-ups. Three are on hold because the workload evidence is mixed or incomplete. The classic remoting finding has an existing upstream PR. Each brief records its source path, measurements, upstream work and next test or decision. Each brief is a one-file commit on `33d9226f`. Use `git show <brief-commit>` to retrieve it independently. A future branch can use `feature/perf-<brief filename without .md>`. The shared experiments and results are on `review/performance`.
 
-The in-memory reminder overview and hosting configuration conversion have the clearest evidence among the remaining small changes. The overview improved at both 1,000 and 25,000 reminders. The hosting benchmark used the public conversion method and found its largest saving on a 150-section configuration at startup. For SQLite tag paging and cancellation, the next measurements should run through the shipped provider with the related correctness fixes. The wildcard actor selection prototype still needs a better one-child result.
+The original [reminder](candidates/reminder-overview.md) (`f033e596cd6b`) and [hosting](candidates/hosting-config-conversion.md) (`32af247b6e30`) briefs record the screening evidence for the two newly implemented changes. For SQLite tag paging and cancellation, the next measurements should use the shipped provider with the related correctness fixes. Wildcard actor selection still needs a better one-child result.
 
 | Finding | Scope or disposition | Brief commit |
 |---|---|---|
 | [Wildcard actor selection](candidates/actor-selection-wildcard.md) | Reuse the matcher across siblings and check the single-child regression. | `6a12ff8f3e36` |
 | [Embedded SQLite tag queries](candidates/sqlite-tagged-pages.md) | Use the tag index ordering for forward pages with the shipped schema. | `a067896ccb6e` |
-| [In-memory reminder overview](candidates/reminder-overview.md) | Count and find the earliest active reminder in one snapshot traversal. | `f033e596cd6b` |
 | [Multi-node log parsing](candidates/multinode-log-parsing.md) | Measure remaining collector cost with the merged output-reader change. | `d1905d8ac3bf` |
 | [Single-literal HOCON lookup](candidates/hocon-single-literal.md) | Optimize a repeated configuration read with a single literal. | `99158093517d` |
 | [In-memory query buffering](candidates/persistence-query-buffer.md) | Reduce copies on publisher backlog and partial demand. | `26b5f86507be` |
 | [SQLite reminder cancellation](candidates/reminder-cancellation-keys.md) | Project only ordered reminder keys when canceling an entity's reminders. | `2e4c97304344` |
-| [Hosting configuration conversion](candidates/hosting-config-conversion.md) | Reuse each section's children when converting to HOCON. | `32af247b6e30` |
 | [Cluster metrics sample updates](candidates/cluster-metrics-update.md) | Look up matching metrics by name while preserving smoothing order. | `797d9f070465` |
 | [JSON object framing](candidates/json-object-framing.md) | Reduce whitespace checks and verify fragmented input in the public stage. | `c8d05e75e7b5` |
 | [TestKit virtual scheduling](candidates/testkit-scheduler-idle.md) | Skip scans when an advance precedes the earliest due timer. | `9e3981c4d82f` |
@@ -56,4 +56,4 @@ git worktree add ../akka-gcounter feature/perf-gcounter
 
 For a future finding, start its own branch and worktree from the intended upstream base. Keep its regression tests and benchmark alongside the implementation. The evidence for a deferred finding can be read from `review/performance` while working on that branch. Recheck the linked upstream issues and PRs when preparing to submit. [Tracker snapshot and overlap decisions](../tracker.md)
 
-To remeasure a submitted workload against its original baseline, use two disposable worktrees at the same implementation commit. In the baseline worktree, restore only that finding's production file from `33d9226f` so both worktrees use the same benchmark source. The production path for each is listed in the verification record.
+To remeasure a workload against its original baseline, use two disposable worktrees at the same implementation commit. In the baseline worktree, restore only the finding’s production file from the commit’s parent (`HEAD^`). Both worktrees then use the same benchmark source. [Production files and branch checks](verification.md)

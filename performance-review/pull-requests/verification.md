@@ -1,6 +1,23 @@
 # Standalone branch verification
 
-Nine branches now target the same reviewed `dev` commit. Their 28 source, test and benchmark paths are disjoint. All 36 branch pairs merged cleanly in both orders. A Release build containing all nine changes passed the full set of 36 API approval and compatibility tests. During validation, upstream advanced three commits to `7e1730f02794`. Git merged each implementation branch with that head in both orders. The paths, file modes, and before-and-after blob IDs of all nine patches matched their original diffs. [Follow-up measurements and controls](../validation/routing-membership-recovery.md) · [Upstream base comparison](https://github.com/akkadotnet/akka.net/compare/33d9226f02982fad4faafcc9002b14b0ff406a9c...7e1730f02794d26e51b6233a5735bdec7e123a51)
+The first nine performance commits have parent `33d9226f02982fad4faafcc9002b14b0ff406a9c`. The reminder overview and hosting conversion have parent `b39399c4c2a6034a283a906e67f3ef6a82e23738`. The eleven patches touch 37 distinct paths, with no file shared by two performance branches. [PR index](README.md) · [Upstream changes between the two bases](https://github.com/akkadotnet/akka.net/compare/33d9226f02982fad4faafcc9002b14b0ff406a9c...b39399c4c2a6034a283a906e67f3ef6a82e23738)
+
+We used `git merge-tree` on each of the 55 branch pairs in both orders. Every pair merged cleanly and produced the same tree in either order. We also merged each topic with `b39399c4c` in both orders. The paths, file modes, change status and full before-and-after blob IDs matched the topic’s original patch. On that common upstream base, all 55 pairwise merges again produced identical trees in both orders. Each merged patch exactly matched the union of its two inputs. The combined tree for all eleven patches, `8c3e84ab97328f9dd6440194a853258930cee0c4`, matched their full union.
+
+## Reminder overview and hosting configuration conversion
+
+| PR brief | Production file | Changed paths | Benchmark |
+|---|---|---:|---|
+| [In-memory reminder overview](ready/reminder-overview.md) | [InMemoryReminderStorage.cs](../../src/contrib/reminders/Akka.Reminders/Storage/InMemoryReminderStorage.cs) | 5 | `--in-memory-overview` in `Akka.Reminders.Benchmarks` |
+| [Hosting configuration conversion](ready/hosting-config-conversion.md) | [ConfigurationHoconAdapter.cs](../../src/contrib/hosting/Akka.Hosting/Configuration/ConfigurationHoconAdapter.cs) | 4 | `*HostingConfigConversionBenchmarks*` in `Akka.Benchmarks` |
+
+For each of the parallel correctness review’s 83 local `fix/review-*` branches, we compared its changed paths since the merge base with `b39399c4c` against each new performance patch. All 166 comparisons had zero file overlaps. [Tracker and file comparisons](../tracker.md) · [Reminder and hosting validation](../validation/reminder-overview-hosting.md)
+
+The isolated reminder branch passed 119 tests covering the in-memory store, overview, scheduler and model. The isolated hosting branch passed all 165 tests in Akka.Hosting.Tests. A Release build with all eleven implementations passed all 36 API approval and compatibility tests. The source tree used for that build matched the eleven-patch union in every path outside the review archive. [Test commands and paired measurements](../validation/reminder-overview-hosting.md)
+
+## Earlier nine-branch verification
+
+The first nine branches target the same reviewed `dev` commit. Their 28 source, test and benchmark paths are disjoint. All 36 branch pairs merged cleanly in both orders. A Release build containing all nine changes passed the full set of 36 API approval and compatibility tests. During validation, upstream advanced three commits to `7e1730f02794`. Git merged each implementation branch with that head in both orders. The paths, file modes, and before-and-after blob IDs of all nine patches matched their original diffs. [Follow-up measurements and controls](../validation/routing-membership-recovery.md) · [Upstream base comparison](https://github.com/akkadotnet/akka.net/compare/33d9226f02982fad4faafcc9002b14b0ff406a9c...7e1730f02794d26e51b6233a5735bdec7e123a51)
 
 ## Three further implementation branches
 
@@ -48,4 +65,4 @@ Each branch was checked out at the commit listed in the [PR index](README.md), d
 
 ## Measurements
 
-Performance claims in the PR bodies come from the earlier Release comparisons against the pinned base. The separate branch checks build the repository benchmark and exercise each parameter once as a smoke run. Their timing values serve only to establish execution. [Streams and reliable delivery data](../validation/README.md) · [Adaptive routing and GCounter data](../validation/cluster.md)
+Performance claims for the first six branches come from the earlier Release comparisons against the pinned base. The separate branch checks build the repository benchmark and exercise each parameter once as a smoke run. Their timing values serve only to establish execution. [Streams and reliable delivery data](../validation/README.md) · [Adaptive routing and GCounter data](../validation/cluster.md)

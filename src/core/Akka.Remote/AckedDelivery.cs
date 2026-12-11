@@ -470,6 +470,7 @@ namespace Akka.Remote
                 buffer: (arrivedMsg.Seq > LastDelivered && !Buf.Contains(arrivedMsg)) ? Buf.Add(arrivedMsg) : Buf);
         }
 
+#nullable enable
         /// <summary>
         /// Extract all messages that could be safely delivered, an updated ack to be sent to the sender(), and
         /// an updated buffer that has the messages removed that can be delivered.
@@ -477,40 +478,39 @@ namespace Akka.Remote
         /// <returns>Triplet of the updated buffer, messages that can be delivered, and the updated acknowledgement.</returns>
         public AckReceiveDeliverable<T> ExtractDeliverable()
         {
-                var deliver = new List<T>();
-                var ack = new Ack(CumulativeAck);
-                var updatedLastDelivered = LastDelivered;
-                var prev = LastDelivered;
+            var deliver = new List<T>();
+            var ack = new Ack(CumulativeAck);
+            var updatedLastDelivered = LastDelivered;
+            var prev = LastDelivered;
 
-                foreach (var bufferedMessage in Buf)
+            foreach (var bufferedMessage in Buf)
+            {
+                if (bufferedMessage.Seq.IsSuccessor(updatedLastDelivered))
                 {
-                    if (bufferedMessage.Seq.IsSuccessor(updatedLastDelivered))
-                    {
-                        deliver.Add(bufferedMessage);
-                        updatedLastDelivered = updatedLastDelivered.Inc();
-                    }
-                    else if (!bufferedMessage.Seq.IsSuccessor(prev))
-                    {
-                        var nacks = new HashSet<SeqNo>();
-                        unchecked //in Java, there are no overflow / underflow exceptions so the value rolls over. We have to explicitly squelch those errors in .NET
-                        {
-                            var diff = Math.Abs(bufferedMessage.Seq.RawValue - prev.RawValue - 1);
-
-                            // Collect all missing sequence numbers (gaps)
-                            while (diff > 0)
-                            {
-                                nacks.Add(prev.RawValue + diff);
-                                diff--;
-                            }
-                        }
-                        ack = new Ack(CumulativeAck, ack.Nacks.Concat(nacks));
-                    }
-                    prev = bufferedMessage.Seq;
+                    deliver.Add(bufferedMessage);
+                    updatedLastDelivered = updatedLastDelivered.Inc();
                 }
+                else if (!bufferedMessage.Seq.IsSuccessor(prev))
+                {
+                    unchecked //in Java, there are no overflow / underflow exceptions so the value rolls over. We have to explicitly squelch those errors in .NET
+                    {
+                        var diff = Math.Abs(bufferedMessage.Seq.RawValue - prev.RawValue - 1);
 
-                var newBuf = !deliver.Any() ? Buf : Buf.Except(deliver);
-                return new AckReceiveDeliverable<T>(Copy(lastDelivered: updatedLastDelivered, buffer: newBuf), deliver, ack);
+                        // This ACK is private to the extraction until returned. Accumulate every gap in its sorted set.
+                        while (diff > 0)
+                        {
+                            ack.Nacks.Add(prev.RawValue + diff);
+                            diff--;
+                        }
+                    }
+                }
+                prev = bufferedMessage.Seq;
+            }
+
+            var newBuf = !deliver.Any() ? Buf : Buf.Except(deliver);
+            return new AckReceiveDeliverable<T>(Copy(lastDelivered: updatedLastDelivered, buffer: newBuf), deliver, ack);
         }
+#nullable restore
 
         /// <summary>
         /// Merges two receive buffers. Merging preserves sequencing of messages, and drops all messages that has been

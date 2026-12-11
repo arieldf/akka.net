@@ -76,6 +76,37 @@ namespace Akka.Tests.IO
             });
         }
 
+        [Theory(DisplayName = "Should close an unregistered TCP connection and honor peer confirmation")]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task Should_CloseConnection_When_ClosedBeforeRegistration(bool confirmed)
+        {
+            var server = CreateTestProbe();
+            server.Send(Sys.Tcp(), new Tcp.Bind(server.Ref, new IPEndPoint(IPAddress.Loopback, 0)));
+            var bound = await server.ExpectMsgAsync<Tcp.Bound>(TimeSpan.FromSeconds(3));
+            var client = CreateTestProbe();
+            client.Send(Sys.Tcp(), new Tcp.Connect(bound.LocalAddress, pullMode: true));
+            await client.ExpectMsgAsync<Tcp.Connected>(TimeSpan.FromSeconds(3));
+            var clientConnection = client.LastSender;
+            await server.ExpectMsgAsync<Tcp.Connected>(TimeSpan.FromSeconds(3));
+            var serverConnection = server.LastSender;
+            server.Send(serverConnection, new Tcp.Register(server.Ref, keepOpenOnPeerClosed: true));
+
+            client.Send(clientConnection, Tcp.Write.Create(new byte[] { 1 }, Ack.Instance));
+            client.Send(clientConnection, confirmed ? Tcp.ConfirmedClose.Instance : Tcp.Close.Instance);
+            await server.ExpectMsgAsync<Tcp.PeerClosed>(TimeSpan.FromSeconds(3));
+            if (confirmed)
+            {
+                await client.ExpectNoMsgAsync(TimeSpan.FromMilliseconds(100));
+                server.Send(serverConnection, Tcp.Close.Instance);
+            }
+
+            var failed = await client.ExpectMsgAsync<Tcp.CommandFailed>(TimeSpan.FromSeconds(3));
+            failed.Cmd.Should().BeOfType<Tcp.Write>();
+            var closed = await client.ExpectMsgAsync<Tcp.ConnectionClosed>(TimeSpan.FromSeconds(3));
+            closed.Should().Be(confirmed ? Tcp.ConfirmedClosed.Instance : Tcp.Closed.Instance);
+        }
+
         [Fact(DisplayName = nameof(Should_CloseConnection_When_SelfRegisteredClientStops))]
         public async Task Should_CloseConnection_When_SelfRegisteredClientStops()
         {

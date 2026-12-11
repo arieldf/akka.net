@@ -664,7 +664,18 @@ namespace Akka.IO
                 Become(OpenBehaviour);
             });
             Receive<Tcp.WriteCommand>(w => BufferWriteBeforeRegister(w, Sender));
-            Receive<CloseCommand>(c => HandleClose(Sender, c.Event));
+            Receive<CloseCommand>(close =>
+            {
+                if (close is not Abort)
+                {
+                    // Graceful close needs the transport pumps for output shutdown and the peer FIN.
+                    Context.SetReceiveTimeout(null);
+                    StartTransport();
+                    AllowReading();
+                }
+
+                HandleClose(Sender, close.Event);
+            });
             Receive<SuspendReading>(_ => { /* no-op before registration */ });
             Receive<ResumeReading>(_ => { /* no-op before registration */ });
             Receive<CommanderDied>(_ => Context.Stop(Self));
@@ -842,6 +853,7 @@ namespace Akka.IO
                 DoCloseConnection(closeSender, new ErrorClosed(msg.Cause.Message));
             });
             SuspendResumeHandlers();
+            Receive<CommanderDied>(_ => Context.Stop(Self));
             Receive<HandlerDied>(_ =>
             {
                 Log.Debug("Handler [{0}] died during close, stopping connection actor", _handler);
@@ -972,9 +984,9 @@ namespace Akka.IO
             _readPending = false;
             var data = msg.TakeData();
 
-            if (data.Length > 0)
+            if (data.Length > 0 && _handler is not null)
             {
-                _handler!.Tell(new Received(data));
+                _handler.Tell(new Received(data));
 
                 if (_traceLogging)
                     Log.Debug("Delivered {0} bytes to handler", data.Length);
@@ -1024,7 +1036,7 @@ namespace Akka.IO
 
             // In pull mode: wait for next ResumeReading before reading again.
             // In non-pull mode: keep reading as long as not suspended.
-            if (!_pullMode && _readingAllowed)
+            if ((!_pullMode || _handler is null) && _readingAllowed)
             {
                 RequestPipeRead();
             }

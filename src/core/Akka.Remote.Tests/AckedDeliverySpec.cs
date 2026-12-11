@@ -5,6 +5,7 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -286,6 +287,39 @@ namespace Akka.Remote.Tests
             var d6 = b6.Receive(msg3).ExtractDeliverable();
             Assert.True(d6.Deliverables.SequenceEqual(new[] { msg3, msg4, msg5 }));
             Assert.Equal(new SeqNo(5), d6.Ack.CumulativeAck);
+        }
+
+        [Fact(DisplayName = "Should_collect_each_gap_once_When_messages_arrive_out_of_order")]
+        public void Should_collect_each_gap_once_When_messages_arrive_out_of_order()
+        {
+            var buffer = new AckedReceiveBuffer<Sequenced>().Receive(Msg(0));
+            for (var i = 128; i > 0; i--)
+                buffer = buffer.Receive(Msg(2 * i));
+
+            var result = buffer.ExtractDeliverable();
+            Assert.Equal(0L, Assert.Single(result.Deliverables).Seq.RawValue);
+            Assert.Equal(256L, result.Ack.CumulativeAck.RawValue);
+            Assert.Equal(Enumerable.Range(1, 128).Select(i => 2L * i - 1), result.Ack.Nacks.Select(n => n.RawValue));
+
+            var next = result.Buffer.Receive(Msg(1)).ExtractDeliverable();
+            Assert.Equal(new long[] { 1, 2 }, next.Deliverables.Select(m => m.Seq.RawValue));
+            Assert.Equal(result.Ack.Nacks.Skip(1), next.Ack.Nacks);
+            Assert.Equal(128, result.Ack.Nacks.Count);
+        }
+
+        [Fact(DisplayName = "Should_sort_missing_sequences_When_multiple_gaps_cross_the_wrap_boundary")]
+        public void Should_sort_missing_sequences_When_multiple_gaps_cross_the_wrap_boundary()
+        {
+            var buffer = new AckedReceiveBuffer<Sequenced>()
+                .Copy(lastDelivered: long.MaxValue - 4, cumulativeAck: long.MaxValue - 4)
+                .Receive(Msg(long.MaxValue - 2))
+                .Receive(Msg(long.MinValue + 1));
+
+            var result = buffer.ExtractDeliverable();
+            Assert.Empty(result.Deliverables);
+            Assert.Equal(long.MinValue + 1, result.Ack.CumulativeAck.RawValue);
+            Assert.Equal(new[] { long.MaxValue - 3, long.MaxValue - 1, long.MaxValue, long.MinValue },
+                result.Ack.Nacks.Select(n => n.RawValue));
         }
 
         [Fact]

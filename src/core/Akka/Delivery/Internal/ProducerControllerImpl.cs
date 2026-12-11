@@ -291,8 +291,7 @@ internal sealed class ProducerController<T> : ReceiveActor, IWithTimers
 
             if (DurableProducerQueueRef.IsEmpty)
             {
-                // TODO: optimize this with spans and slices
-                OnMsg(chunks.First(), newReplyAfterStore, chunks.Skip(1).ToImmutableList());
+                OnMsg(chunks.First(), newReplyAfterStore, chunks.RemoveAt(0));
             }
             else
             {
@@ -318,8 +317,7 @@ internal sealed class ProducerController<T> : ReceiveActor, IWithTimers
 
             if (DurableProducerQueueRef.IsEmpty)
             {
-                // TODO: optimize this with spans and slices
-                OnMsg(chunks.First(), CurrentState.ReplyAfterStore, chunks.Skip(1).ToImmutableList());
+                OnMsg(chunks.First(), CurrentState.ReplyAfterStore, chunks.RemoveAt(0));
             }
             else
             {
@@ -681,9 +679,8 @@ internal sealed class ProducerController<T> : ReceiveActor, IWithTimers
 
             if (DurableProducerQueueRef.IsEmpty)
             {
-                // TODO: optimize this using spans and slices
                 OnMsg(CurrentState.RemainingChunks.First(), CurrentState.ReplyAfterStore,
-                    CurrentState.RemainingChunks.Skip(1).ToImmutableList());
+                    CurrentState.RemainingChunks.RemoveAt(0));
             }
             else
             {
@@ -788,7 +785,7 @@ internal sealed class ProducerController<T> : ReceiveActor, IWithTimers
 
             var newReplyAfterStore = CurrentState.ReplyAfterStore.Remove(seqNr);
 
-            OnMsg(seqMsg, newReplyAfterStore, CurrentState.RemainingChunks.Skip(1).ToImmutableList());
+            OnMsg(seqMsg, newReplyAfterStore, CurrentState.RemainingChunks.RemoveAt(0));
         }
         else
         {

@@ -5,6 +5,8 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+#nullable enable
+
 using System;
 using System.Collections.Immutable;
 using System.Linq;
@@ -213,9 +215,10 @@ public class DurableProducerControllerSpecs : TestKit.Xunit.TestKit
         });
     }
 
-    [Fact]
-    public async Task
-        ProducerController_with_durable_queue_must_load_initial_state_but_dont_resend_partially_stored_chunked_messages()
+    [Theory(DisplayName = "ProducerController resumes at the first discarded chunk after durable recovery")]
+    [InlineData("g")]
+    [InlineData("ghi")]
+    public async Task Should_ResumeAtFirstDiscardedChunk_When_RecoveringPartiallyStoredMessage(string payload)
     {
         // may happen if crashed before all chunked messages have been stored,
         // should be treated as if none of them were stored (they were not confirmed)
@@ -260,11 +263,19 @@ public class DurableProducerControllerSpecs : TestKit.Xunit.TestKit
         // 4 and 5 discarded because missing last chunk
         await consumerControllerProbe.ExpectNoMsgAsync();
         
-        (await producerProbe.ExpectMsgAsync<ProducerController.RequestNext<Job>>()).SendNextTo.Tell(new Job("g"));
-        
-        var seqMsg4 = await consumerControllerProbe.ExpectMsgAsync<ConsumerController.SequencedMessage<Job>>();
-        seqMsg4.SeqNr.Should().Be(4);
-        seqMsg4.IsFirstChunk.Should().BeTrue();
-        seqMsg4.IsLastChunk.Should().BeTrue();
+        var timeout = TimeSpan.FromSeconds(3);
+        var request = await producerProbe.ExpectMsgAsync<ProducerController.RequestNext<Job>>(timeout);
+        request.SendNextTo.Tell(new Job(payload));
+
+        var bytes = Encoding.UTF8.GetBytes(payload);
+        for (var i = 0; i < bytes.Length; i++)
+        {
+            var message = await consumerControllerProbe.ExpectMsgAsync<ConsumerController.SequencedMessage<Job>>(timeout);
+            message.SeqNr.Should().Be(4 + i);
+            message.IsFirstChunk.Should().Be(i == 0);
+            message.IsLastChunk.Should().Be(i == bytes.Length - 1);
+            ChunkedMessage chunk = message.Message;
+            chunk.SerializedMessage.ToArray().Should().Equal(bytes[i]);
+        }
     }
 }

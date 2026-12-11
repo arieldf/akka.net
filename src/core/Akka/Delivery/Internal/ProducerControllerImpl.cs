@@ -448,7 +448,7 @@ internal sealed class ProducerController<T> : ReceiveActor, IWithTimers
             ? CurrentState.Unconfirmed.Where(c => c.SeqNr > newConfirmedSeqNr).ToImmutableList()
             : ImmutableList<SequencedMessage<T>>.Empty; // no need to keep unconfirmed if no resend
 
-        if (newConfirmedSeqNr == CurrentState.FirstSeqNr)
+        if (newConfirmedSeqNr >= CurrentState.FirstSeqNr)
             Timers.Cancel(ResendFirst.Instance);
 
         var newMaxConfirmedSeqNr = Math.Max(CurrentState.ConfirmedSeqNr, newConfirmedSeqNr);
@@ -621,12 +621,10 @@ internal sealed class ProducerController<T> : ReceiveActor, IWithTimers
         if (!CurrentState.Unconfirmed.IsEmpty && CurrentState.Unconfirmed[0].SeqNr == CurrentState.FirstSeqNr)
         {
             _log.Debug("Resending first message [{0}]", CurrentState.Unconfirmed[0].SeqNr);
+            // Both recovery and consumer replacement enter here without a running retry timer.
+            Timers.StartSingleTimer(ResendFirst.Instance, ResendFirst.Instance,
+                Settings.DurableQueueResendFirstInterval);
             CurrentState.Send(CurrentState.Unconfirmed[0].AsFirst());
-        }
-        else
-        {
-            if (CurrentState.CurrentSeqNr > CurrentState.FirstSeqNr)
-                Timers.Cancel(ResendFirst.Instance);
         }
     }
 
@@ -652,8 +650,7 @@ internal sealed class ProducerController<T> : ReceiveActor, IWithTimers
 
         if (!CurrentState.Unconfirmed.IsEmpty)
         {
-            Timers.StartSingleTimer(ResendFirst.Instance, ResendFirst.Instance,
-                Settings.DurableQueueResendFirstInterval);
+            Timers.Cancel(ResendFirst.Instance);
             Self.Tell(ResendFirst.Instance);
         }
 

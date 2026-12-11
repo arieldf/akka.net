@@ -6,6 +6,7 @@
 //-----------------------------------------------------------------------
 
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Akka.Util.Internal;
 
@@ -22,7 +23,7 @@ namespace Akka.Util
         /// <summary>
         /// Initializes a new empty instance of the <see cref="WildcardTree{T}"/> class.
         /// </summary>
-        public WildcardTree() : this(null, new Dictionary<string, WildcardTree<T>>()) { }
+        public WildcardTree() : this(null, ImmutableDictionary.Create<string, WildcardTree<T>>(null, ReferenceEqualityComparer.Instance)) { }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="WildcardTree{T}"/> class with the specified data and children.
@@ -30,7 +31,7 @@ namespace Akka.Util
         /// <param name="data">The data to store in this tree node.</param>
         /// <param name="children">The child nodes of this tree node, keyed by name.</param>
         /// <returns>A new instance of WildcardTree.</returns>
-        public WildcardTree(T data, IDictionary<string, WildcardTree<T>> children)
+        private WildcardTree(T data, ImmutableDictionary<string, WildcardTree<T>> children)
         {
             Children = children;
             Data = data;
@@ -39,12 +40,12 @@ namespace Akka.Util
         /// <summary>
         /// Gets the data stored in this tree node.
         /// </summary>
-        public T Data { get; private set; }
+        public T Data { get; }
 
         /// <summary>
         /// Gets the child nodes of this tree node, keyed by name.
         /// </summary>
-        public IDictionary<string, WildcardTree<T>> Children { get; private set; }
+        private ImmutableDictionary<string, WildcardTree<T>> Children { get; }
 
         /// <summary>
         /// Inserts data at the path represented by the elements enumerator.
@@ -55,16 +56,11 @@ namespace Akka.Util
         public WildcardTree<T> Insert(IEnumerator<string> elements, T data)
         {
             if (!elements.MoveNext())
-            {
-                Data = data;
-                return this;
-            }
-            else
-            {
-                var e = elements.Current;
-                Children = Children.AddAndReturn(e, Children.GetOrElse(e, new WildcardTree<T>()).Insert(elements, data));
-                return this;
-            }
+                return new WildcardTree<T>(data, Children);
+
+            var key = elements.Current;
+            var child = Children.TryGetValue(key, out var existing) ? existing : Empty;
+            return new WildcardTree<T>(Data, Children.SetItem(key, child.Insert(elements, data)));
         }
 
         public WildcardTree<T> FindWithSingleWildcard(IEnumerator<string> elements)

@@ -5,11 +5,14 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+using System.Linq;
+using System.Threading.Tasks;
 using Akka.Actor;
 using Akka.Actor.Internal;
 using Akka.Configuration;
 using Akka.Routing;
 using Akka.TestKit;
+using Akka.Util;
 using Akka.Util.Internal;
 using Xunit;
 
@@ -93,6 +96,34 @@ namespace Akka.Tests.Actor
         }
 
         #region Tests
+
+        [Theory(DisplayName = "An inserted deployment should leave previous wildcard indexes unchanged")]
+        [InlineData("*")]
+        [InlineData("**")]
+        public void Should_PreservePublishedIndex_When_DeploymentIsReplaced(string wildcard)
+        {
+            var path = new[] { "parent", wildcard };
+            var empty = new WildcardIndex<string>();
+            var first = empty.Insert(path, "first");
+            var second = first.Insert(path, "second");
+            var query = new[] { "parent", "child" };
+
+            Assert.Null(empty.Find(query));
+            Assert.Equal("first", first.Find(query));
+            Assert.Equal("second", second.Find(query));
+        }
+
+        [Fact(DisplayName = "Concurrent deployment updates should retain every registered path")]
+        public void Should_FindAllDeployments_When_RegisteredConcurrently()
+        {
+            var deployer = ((ActorSystemImpl)Sys).Provider.Deployer;
+            var deployments = Enumerable.Range(0, 64).Select(i => new Deploy($"/parallel/child-{i}", Deploy.NoScopeGiven)).ToArray();
+
+            Parallel.ForEach(deployments, deployer.SetDeploy);
+
+            foreach (var deployment in deployments)
+                Assert.Same(deployment, deployer.Lookup(deployment.Path.Split('/').Skip(1)));
+        }
 
         [Fact]
         public void Deployer_must_be_able_to_parse_akka_actor_deployment_with_all_default_values()

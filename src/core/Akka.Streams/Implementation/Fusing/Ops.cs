@@ -1613,52 +1613,43 @@ namespace Akka.Streams.Implementation.Fusing
     {
         #region Logic
 
+#nullable enable
         private sealed class Logic : InAndOutGraphStageLogic
         {
             private readonly Grouped<T> _stage;
-            private List<T> _buffer;
-            private int _left;
+            private List<T>? _buffer;
 
             public Logic(Grouped<T> stage) : base(stage.Shape)
             {
                 _stage = stage;
-                _buffer = new List<T>(stage._count);
-                _left = stage._count;
-
                 SetHandlers(stage.In, stage.Out, this);
             }
 
             public override void OnPush()
             {
-                _buffer.Add(Grab(_stage.In));
-                _left--;
+                var buffer = _buffer ??= new List<T>(_stage._count);
+                buffer.Add(Grab(_stage.In));
 
-                if (_left == 0)
-                    PushAndClearBuffer();
+                if (buffer.Count == _stage._count)
+                {
+                    _buffer = null;
+                    Push(_stage.Out, buffer);
+                }
                 else
                     Pull(_stage.In);
             }
 
             public override void OnUpstreamFinish()
             {
-                // This means the buf is filled with some elements but not enough (left < n) to group together.
-                // Since the upstream has finished we have to push them to downstream though.
-                if (_left < _stage._count)
-                    PushAndClearBuffer();
+                if (_buffer != null)
+                    Push(_stage.Out, _buffer);
 
                 CompleteStage();
             }
 
             public override void OnPull() => Pull(_stage.In);
-
-            private void PushAndClearBuffer()
-            {
-                var elements = _buffer;
-                _buffer = new List<T>(_stage._count);
-                _left = _stage._count;
-                Push(_stage.Out, elements);
-            }
         }
+#nullable restore
 
         #endregion
 

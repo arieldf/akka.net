@@ -177,6 +177,20 @@ namespace Akka.Persistence.Embedded.Tests.Query
             found[0].Tags.Should().BeEquivalentTo("a;b", "plain");
         }
 
+        [Fact(DisplayName = "Should_track_ids_independently_When_live_source_is_materialized_again")]
+        public async Task Should_track_ids_independently_When_live_source_is_materialized_again()
+        {
+            await WriteOneAsync("first", 1, new TestEvent("a"));
+            var source = ReadJournal.PersistenceIds();
+
+            var initial = await source.Take(1).RunWith(Sink.Seq<string>(), Mat).WaitAsync(Timeout);
+            initial.Should().Equal("first");
+
+            await WriteOneAsync("second", 1, new TestEvent("b"));
+            var replay = await source.Take(2).RunWith(Sink.Seq<string>(), Mat).WaitAsync(Timeout);
+            replay.Should().Equal("first", "second");
+        }
+
         [Fact(DisplayName = "Should_page_persistence_ids_When_more_than_max_buffer_size")]
         public async Task Should_page_persistence_ids_When_more_than_max_buffer_size()
         {

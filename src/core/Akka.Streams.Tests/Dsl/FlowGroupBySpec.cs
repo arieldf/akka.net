@@ -128,7 +128,7 @@ namespace Akka.Streams.Tests.Dsl
         {
             await this.AssertAllStagesStoppedAsync(async () =>
             {
-                await WithSubStreamsSupport(2, maxSubStream: 3, run: async (masterSubscriber, masterSubscription, getSubFlow) =>
+                await WithSubStreamsSupport(2, maxSubStream: 2, run: async (masterSubscriber, masterSubscription, getSubFlow) =>
                 {
                     var (s1, _) = await StreamPuppet((await getSubFlow(1)).RunWith(Sink.AsPublisher<int>(false), Materializer), this);
                     s1.Cancel();

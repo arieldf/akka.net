@@ -454,6 +454,16 @@ namespace Akka.Streams.Tests.Dsl
             }
         }
 
+        [Fact(DisplayName = nameof(Should_DecodeSmallFrame_When_MaximumPayloadIsIntMaxValue))]
+        public async Task Should_DecodeSmallFrame_When_MaximumPayloadIsIntMaxValue()
+        {
+            var framed = new ReadOnlySequence<byte>(new byte[] { 0, 0, 0, 1, 42 });
+            var result = await Source.Single(framed)
+                .Via(Framing.SimpleFramingProtocolDecoder(int.MaxValue))
+                .RunWith(Sink.First<ReadOnlySequence<byte>>(), Materializer);
+            Assert.Equal(new byte[] { 42 }, result.ToArray());
+        }
+
         [Fact]
         public void Length_field_based_framing_must_support_simple_framing_adapter()
         {

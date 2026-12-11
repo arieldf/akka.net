@@ -21,6 +21,7 @@ namespace Akka.Actor
         private readonly InboxQueue<IQuery> _clients = new();
 
         private readonly ISet<IQuery> _clientsByTimeout = new SortedSet<IQuery>(DeadlineComparer.Instance);
+        private long _queryOrder;
         private bool _printedWarning;
 
         private object _currentMessage;
@@ -41,16 +42,18 @@ namespace Akka.Actor
             _size = size;
         }
 
+#nullable enable
         /// <summary>
         /// Records a pending query and the actor that requested it.
         /// </summary>
         /// <param name="query">The receive request to queue.</param>
         private void EnqueueQuery(IQuery query)
         {
-            var q = query.WithClient(Sender);
+            var q = query.WithClient(Sender, ++_queryOrder);
             _clients.Enqueue(q);
             _clientsByTimeout.Add(q);
         }
+#nullable restore
 
         /// <summary>
         /// Buffers a message while the inbox has no matching pending query.

@@ -25,6 +25,10 @@ namespace Akka.Actor
         /// </summary>
         TimeSpan Deadline { get; }
         /// <summary>
+        /// The order in which this inbox queued the request.
+        /// </summary>
+        long Order { get; }
+        /// <summary>
         /// The actor reference that will receive the query result.
         /// </summary>
         IActorRef Client { get; }
@@ -32,8 +36,9 @@ namespace Akka.Actor
         /// Returns this query with a client reference for delivering its result.
         /// </summary>
         /// <param name="client">The actor that requested the query.</param>
+        /// <param name="order">The sequence assigned by the inbox.</param>
         /// <returns>A query with the same deadline and selection criteria and the supplied client.</returns>
-        IQuery WithClient(IActorRef client);
+        IQuery WithClient(IActorRef client, long order);
     }
 
     /// <summary>
@@ -61,14 +66,17 @@ namespace Akka.Actor
         /// The actor that will receive the selected message.
         /// </summary>
         public IActorRef Client { get; private set; }
+        /// <inheritdoc/>
+        public long Order { get; private set; }
         /// <summary>
         /// Copies this request with a different result recipient.
         /// </summary>
         /// <param name="client">The actor to receive the selected message.</param>
+        /// <param name="order">The sequence assigned by the inbox.</param>
         /// <returns>A request with the same deadline and the supplied client.</returns>
-        public IQuery WithClient(IActorRef client)
+        public IQuery WithClient(IActorRef client, long order)
         {
-            return new Get(Deadline, client);
+            return new Get(Deadline, client) { Order = order };
         }
     }
 
@@ -103,14 +111,17 @@ namespace Akka.Actor
         /// The actor that will receive the selected message.
         /// </summary>
         public IActorRef Client { get; private set; }
+        /// <inheritdoc/>
+        public long Order { get; private set; }
         /// <summary>
         /// Copies this request with a different result recipient.
         /// </summary>
         /// <param name="client">The actor to receive the selected message.</param>
+        /// <param name="order">The sequence assigned by the inbox.</param>
         /// <returns>A request with the same deadline and predicate and the supplied client.</returns>
-        public IQuery WithClient(IActorRef client)
+        public IQuery WithClient(IActorRef client, long order)
         {
-            return new Select(Deadline, Predicate, client);
+            return new Select(Deadline, Predicate, client) { Order = order };
         }
     }
 
@@ -310,8 +321,9 @@ namespace Akka.Actor
         public bool IsReadOnly { get { return false; } }
     }
 
+#nullable enable
     /// <summary>
-    /// Compares pending inbox queries by their monotonic-clock deadline.
+    /// Orders pending queries by deadline and then by arrival within the inbox.
     /// </summary>
     internal class DeadlineComparer : IComparer<IQuery>
     {
@@ -325,11 +337,17 @@ namespace Akka.Actor
         }
 
         /// <inheritdoc/>
-        public int Compare(IQuery x, IQuery y)
+        public int Compare(IQuery? x, IQuery? y)
         {
-            return x.Deadline.CompareTo(y.Deadline);
+            if (ReferenceEquals(x, y)) return 0;
+            if (x is null) return -1;
+            if (y is null) return 1;
+
+            var deadline = x.Deadline.CompareTo(y.Deadline);
+            return deadline != 0 ? deadline : x.Order.CompareTo(y.Order);
         }
     }
+#nullable restore
 
     /// <summary>
     /// <see cref="IInboxable"/> is an actor-like object to be listened by external objects.

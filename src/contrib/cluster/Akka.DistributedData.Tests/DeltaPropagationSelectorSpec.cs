@@ -160,6 +160,41 @@ namespace Akka.DistributedData.Tests
             selector.HasDeltaEntries("C").Should().BeFalse();
         }
 
+        [Fact(DisplayName = "Cleanup should keep pending deltas and preserve versions for fully propagated keys")]
+        public void Should_ResumeAtNextVersion_When_DrainedKeyChangesAfterCleanup()
+        {
+            var selector = new TestSelector2(selfUniqueAddress, [nodes[0], nodes[1]]);
+            selector.Update("A", DeltaA);
+            selector.CollectPropagations();
+            selector.Update("B", DeltaB);
+            selector.CollectPropagations();
+
+            // Both peers received A, but only the second received B.
+            selector.CleanupDeltaEntries();
+            Assert.False(selector.HasDeltaEntries("A"));
+            Assert.True(selector.HasDeltaEntries("B"));
+            Assert.Equal(1L, selector.CurrentVersion("A"));
+
+            selector.Update("A", DeltaC);
+            var first = selector.CollectPropagations()[nodes[0]].Deltas;
+            Assert.Equal(1L, first["B"].FromSeqNr);
+            Assert.Equal(2L, first["A"].FromSeqNr);
+            Assert.Same(DeltaC, first["A"].DataEnvelope.Data);
+            var second = selector.CollectPropagations()[nodes[1]].Deltas;
+            Assert.False(second.ContainsKey("B"));
+            Assert.Equal(2L, second["A"].FromSeqNr);
+
+            selector.CleanupDeltaEntries();
+            Assert.False(selector.HasDeltaEntries("A"));
+            Assert.False(selector.HasDeltaEntries("B"));
+            Assert.Empty(selector.CollectPropagations());
+
+            // A returning peer receives the next change without resetting the key's version.
+            selector.CleanupRemovedNode(nodes[1]);
+            selector.Update("A", DeltaA);
+            Assert.Equal(3L, selector.CollectPropagations()[nodes[1]].Deltas["A"].FromSeqNr);
+        }
+
         [Fact]
         public void DeltaPropagationSelector_must_bump_version_for_each_update()
         {

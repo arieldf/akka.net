@@ -1,0 +1,7 @@
+# Order forward SQLite tag pages by the joined tag ordering ID
+
+Change the `QuerySql` constructor's `_orderedByTag` expression from `ORDER BY j.ordering` to `ORDER BY t.ordering_id`. The join equates those columns. This proposal covers the forward page read and uses the shipped schema. [Forward tag query](../../../src/contrib/persistence/Akka.Persistence.Embedded/Query/QuerySql.cs#L55)
+
+For an analyzed 500-event page on SQLite 3.51, the rare tag improved from 17.01 to 4.56 ms and the common tag from 1.54 to 1.42 ms. Run `python3 performance-review/sqlite/tag_pages.py --take 500 --include-tail` to see plans, rows and timings with the shipped indexes. The fixture measures SQLite and fetching rows into Python. Actor scheduling, deserialization and production disk I/O are outside the run. [Raw query plans](../../sqlite/default-page-results.txt) · [Fixture](../../sqlite/README.md)
+
+Verify ascending offsets, deleted events, page boundaries and nearly exhausted pages in the query TCK. The optional composite-index experiment increased 500-write latency from 3.63 to 4.44 ms. Any schema change needs its own migration decision. PR #8739 introduced the provider. [Query TCK](../../../src/contrib/persistence/Akka.Persistence.Embedded.Tests/Query/Tck/SqliteCurrentEventsByTagSpec.cs) · [Index write measurements](../../sqlite/write-results.txt) · [PR #8739](https://github.com/akkadotnet/akka.net/pull/8739)

@@ -1,0 +1,7 @@
+# Evaluate structural sharing for DNS cache writes
+
+**Hold pending read/write ratios.** `SimpleDnsCache.Cache.Put` clones both full indexes before publishing the replacement. Structurally shared indexes can copy the affected paths on a write while retaining the existing TTL checks, renewal and compare-and-set publication. [Cache implementation](../../../src/core/Akka/IO/SimpleDnsCache.cs#L107)
+
+Filling a fresh 1,024-host cache fell from 17.91 to 1.16 ms. Reading all 1,024 cached hosts afterward rose from 107 to 162 µs. Under this specific fill-then-read model, about 303 hits per inserted host erase the write saving. Run `dotnet run -c Release --project performance-review/rescan/runtime/Runtime.csproj -- --filter '*DnsFill*' '*DnsHits*'`. These local timings exclude resolver/network latency and mass expiration. [Workload and break-even calculation](../../rescan/runtime/README.md) · [Raw results](../../rescan/runtime/results.csv)
+
+Measure cache sizes and hit/write ratios in a target workload before selecting this representation. Verify renewed entries survive cleanup, equal expirations are ordered correctly and readers see valid snapshots during concurrent writes. The earlier correctness fixes govern snapshot publication and refresh. [DNS tests](../../../src/core/Akka.Tests/IO/SimpleDnsCacheSpec.cs) · [PR #1231](https://github.com/akkadotnet/akka.net/pull/1231) · [PR #9206](https://github.com/akkadotnet/akka.net/pull/9206)

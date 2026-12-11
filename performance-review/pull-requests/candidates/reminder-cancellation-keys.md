@@ -1,0 +1,7 @@
+# Fetch only reminder keys for bulk cancellation in SQLite
+
+Give `SqliteReminderStorage.CancelAllRemindersForEntityAsync` a key-only projection through its dialect. Keep the entity, completion and deadline predicates, chronological ordering, CLR key deduplication and the existing conditional update. The listing method still needs whole reminder rows. [Cancellation](../../../src/contrib/reminders/Akka.Reminders.Sqlite/SqliteReminderStorage.cs#L451) · [SQL dialect](../../../src/contrib/reminders/Akka.Reminders.Sqlite/Internal/SqliteDialect.cs#L231)
+
+For 1,000 occurrences with 4 KiB payloads the SQLite read-plus-update case fell from 18.34 to 5.48 ms. Ten 128-byte rows saved 19.5 µs. Run `dotnet run -c Release --project performance-review/rescan/storage/StorageScan.csproj -- --measure` and read `cancel-with-update-*` separately from the read-only `cancel-keys-*` cases. The fixture rolls back an in-memory transaction. PostgreSQL and SQL Server have similar code and need their own measurements. [Scope and results](../../rescan/storage/README.md) · [Raw samples](../../rescan/storage/results.csv)
+
+Exercise empty results, repeated keys, expired rows and overdue pending recurring reminders against the provider. Verify the response and the exact rows updated, including ineligible expired rows when another key qualifies. Issues #9081 and #9187 cover retry races and SQL timeouts. [Issue #9081](https://github.com/akkadotnet/akka.net/issues/9081) · [Issue #9187](https://github.com/akkadotnet/akka.net/issues/9187)

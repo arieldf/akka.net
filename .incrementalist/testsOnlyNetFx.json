@@ -7,7 +7,7 @@
   "runInParallel": false,
   "failOnNoProjects": false,
   "skip": [
-    "**/.Tests.MultiNode.csproj",
+    "**/*.Tests.MultiNode.csproj",
     "**/Akka.MultiNode.TestAdapter.Tests.csproj",
     "**/Akka.MultiNode.TestAdapter.Xunit2.Tests.csproj",
     "src/contrib/hosting/**",
@@ -16,6 +16,6 @@
   "target": [
     "**/*.Tests.csproj",
     "**/**/Akka.Streams.Tests.TCK.csproj",
-    "**/.Tests.fsproj"
+    "**/*.Tests.fsproj"
   ]
 }

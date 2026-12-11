@@ -7,13 +7,13 @@
   "runInParallel": false,
   "failOnNoProjects": false,
   "skip": [
-    "**/.Tests.MultiNode.csproj",
+    "**/*.Tests.MultiNode.csproj",
     "src/examples/**",
     "src/contrib/reminders/**"
   ],
   "target": [
     "**/*.Tests.csproj",
     "**/**/Akka.Streams.Tests.TCK.csproj",
-    "**/.Tests.fsproj"
+    "**/*.Tests.fsproj"
   ]
 }

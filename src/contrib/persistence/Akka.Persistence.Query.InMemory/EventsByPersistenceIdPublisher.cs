@@ -5,12 +5,10 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+#nullable enable
 using System;
-using System.Collections.Immutable;
-using System.Linq;
 using Akka.Actor;
 using Akka.Event;
-using Akka.Persistence.Journal;
 using Akka.Streams.Actors;
 using static Akka.Persistence.Query.InMemory.MemoryQueryJournalHelpers;
 
@@ -38,18 +36,18 @@ namespace Akka.Persistence.Query.InMemory
 
     internal abstract class AbstractEventsByPersistenceIdPublisher : ActorPublisher<EventEnvelope>
     {
-        private ILoggingAdapter _log;
+        private ILoggingAdapter? _log;
 
         protected readonly DeliveryBuffer<EventEnvelope> Buffer;
         protected readonly IActorRef JournalRef;
-        protected long CurrentSequenceNr;
+        protected long LastScannedSequenceNr { get; private set; }
 
         protected AbstractEventsByPersistenceIdPublisher(string persistenceId, long fromSequenceNr, long toSequenceNr, int maxBufferSize, string writeJournalPluginId)
         {
             PersistenceId = persistenceId;
-            CurrentSequenceNr = FromSequenceNr = fromSequenceNr;
+            LastScannedSequenceNr = Math.Max(1L, fromSequenceNr) - 1;
             ToSequenceNr = toSequenceNr;
-            MaxBufferSize = maxBufferSize;
+            MaxBufferSize = Math.Max(1, maxBufferSize);
             WriteJournalPluginId = writeJournalPluginId;
             Buffer = new DeliveryBuffer<EventEnvelope>(OnNext);
 
@@ -58,12 +56,12 @@ namespace Akka.Persistence.Query.InMemory
 
         protected ILoggingAdapter Log => _log ??= Context.GetLogger();
         protected string PersistenceId { get; }
-        protected long FromSequenceNr { get; }
         protected long ToSequenceNr { get; set; }
         protected int MaxBufferSize { get; }
         protected string WriteJournalPluginId { get; }
 
-        protected bool IsTimeForReplay => (Buffer.IsEmpty || Buffer.Length <= MaxBufferSize / 2) && (CurrentSequenceNr <= ToSequenceNr);
+        protected bool IsRangeComplete => LastScannedSequenceNr >= ToSequenceNr;
+        protected bool IsTimeForReplay => (Buffer.IsEmpty || Buffer.Length <= MaxBufferSize / 2) && !IsRangeComplete;
 
         protected abstract void ReceiveIdleRequest();
         protected abstract void ReceiveRecoverySuccess(long highestSequenceNr);
@@ -111,30 +109,33 @@ namespace Akka.Persistence.Query.InMemory
 
         protected void Replay()
         {
+            // The journal applies its limit before read adapters can drop or expand rows. Bound the
+            // sequence range too, so a successful replay tells us exactly how far we have scanned.
             var limit = MaxBufferSize - Buffer.Length;
-            Log.Debug("request replay for persistenceId [{0}] from [{1}] to [{2}] limit [{3}]", PersistenceId, CurrentSequenceNr, ToSequenceNr, limit);
-            JournalRef.Tell(new ReplayMessages(CurrentSequenceNr, ToSequenceNr, limit, PersistenceId, Self));
-            Context.Become(Replaying(limit));
+            var from = LastScannedSequenceNr + 1;
+            var pageSize = Math.Min(limit, long.MaxValue - LastScannedSequenceNr);
+            var through = Math.Min(ToSequenceNr, LastScannedSequenceNr + pageSize);
+            Log.Debug("request replay for persistenceId [{0}] from [{1}] to [{2}] limit [{3}]", PersistenceId, from, through, limit);
+            JournalRef.Tell(new ReplayMessages(from, through, limit, PersistenceId, Self));
+            Context.Become(Replaying(through));
         }
 
-        protected Receive Replaying(int limit)
+        private Receive Replaying(long through)
         {
             return message =>
             {
                 switch (message)
                 {
                     case ReplayedMessage replayed:
-                        var e = PrepareEnventEnvelope(replayed.Persistent);
-                        
-                        Buffer.Add(e);
-                        
-                        CurrentSequenceNr = e.SequenceNr + 1;
+                        Buffer.Add(PrepareEnventEnvelope(replayed.Persistent));
                         Buffer.DeliverBuffer(TotalDemand);
                         return true;
 
                     case RecoverySuccess success:
-                        Log.Debug("replay completed for persistenceId [{0}], currSeqNo [{1}]", PersistenceId,
-                            CurrentSequenceNr);
+                        // A live query must leave room for future writes, even when the requested page is empty.
+                        LastScannedSequenceNr = Math.Max(LastScannedSequenceNr, Math.Min(through, success.HighestSequenceNr));
+                        Log.Debug("replay completed for persistenceId [{0}], scanned through [{1}]", PersistenceId,
+                            LastScannedSequenceNr);
                         ReceiveRecoverySuccess(success.HighestSequenceNr);
                         return true;
 
@@ -183,15 +184,17 @@ namespace Akka.Persistence.Query.InMemory
         protected override void ReceiveIdleRequest()
         {
             Buffer.DeliverBuffer(TotalDemand);
-            if (Buffer.IsEmpty && CurrentSequenceNr > ToSequenceNr)
+            if (Buffer.IsEmpty && IsRangeComplete)
                 OnCompleteThenStop();
         }
 
         protected override void ReceiveRecoverySuccess(long highestSequenceNr)
         {
             Buffer.DeliverBuffer(TotalDemand);
-            if (Buffer.IsEmpty && CurrentSequenceNr > ToSequenceNr)
+            if (Buffer.IsEmpty && IsRangeComplete)
                 OnCompleteThenStop();
+            else if (IsTimeForReplay && LastScannedSequenceNr < highestSequenceNr)
+                Self.Tell(EventsByPersistenceIdPublisher.Continue.Instance);
 
             Context.Become(Idle);
         }
@@ -212,7 +215,7 @@ namespace Akka.Persistence.Query.InMemory
         protected override void ReceiveIdleRequest()
         {
             Buffer.DeliverBuffer(TotalDemand);
-            if (Buffer.IsEmpty && CurrentSequenceNr > ToSequenceNr)
+            if (Buffer.IsEmpty && IsRangeComplete)
                 OnCompleteThenStop();
             else
                 Self.Tell(EventsByPersistenceIdPublisher.Continue.Instance);
@@ -223,7 +226,7 @@ namespace Akka.Persistence.Query.InMemory
             Buffer.DeliverBuffer(TotalDemand);
             if (highestSequenceNr < ToSequenceNr)
                 ToSequenceNr = highestSequenceNr;
-            if(Buffer.IsEmpty && (CurrentSequenceNr > ToSequenceNr || CurrentSequenceNr == FromSequenceNr))
+            if (Buffer.IsEmpty && IsRangeComplete)
                 OnCompleteThenStop();
             else
                 Self.Tell(EventsByPersistenceIdPublisher.Continue.Instance);

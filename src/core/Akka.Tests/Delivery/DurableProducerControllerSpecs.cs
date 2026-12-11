@@ -5,6 +5,7 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+#nullable enable
 using System;
 using System.Collections.Immutable;
 using System.Linq;
@@ -255,10 +256,11 @@ public class DurableProducerControllerSpecs : TestKit.Xunit.TestKit
         seqMsg3.IsFirstChunk.Should().BeTrue();
         seqMsg3.IsLastChunk.Should().BeTrue();
         
-        producerController.Tell(new ProducerController.Request(0L, 10L, true, false));
-        
-        // 4 and 5 discarded because missing last chunk
-        await consumerControllerProbe.ExpectNoMsgAsync();
+        // Confirm the complete message so only a replay of the discarded partial message could follow.
+        producerController.Tell(new ProducerController.Request(3L, 10L, true, false));
+
+        // 4 and 5 were discarded because the last chunk was missing.
+        await consumerControllerProbe.ExpectNoMsgAsync(TimeSpan.FromSeconds(1));
         
         (await producerProbe.ExpectMsgAsync<ProducerController.RequestNext<Job>>()).SendNextTo.Tell(new Job("g"));
         

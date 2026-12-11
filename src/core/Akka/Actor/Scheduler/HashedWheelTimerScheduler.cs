@@ -33,6 +33,8 @@ namespace Akka.Actor
     /// </summary>
     public sealed class HashedWheelTimerScheduler : SchedulerBase, IDateTimeOffsetNowTimeProvider, IDisposable
     {
+        [ThreadStatic] private static HashedWheelTimerScheduler? _executingScheduler;
+
         private readonly TimeSpan _shutdownTimeout;
         private readonly TimeSpan _timerDuration;
         private readonly long _tickDuration; // a timespan expressed as ticks
@@ -176,23 +178,14 @@ namespace Akka.Actor
             {
                 while (await timer.WaitForNextTickAsync(token))
                 {
-                    var deadline = Util.MonotonicClock.GetTicksHighRes() - _startTime;
-                    var clockDrift = deadline - _tickDuration * _tick;
-                    
-                    // Catch up with any missed ticks
-                    while(clockDrift >= _tickDuration)
+                    _executingScheduler = this;
+                    try
                     {
-                        var idx = (int)(_tick & _mask);
-                        var bucket = _wheel[idx];
-                        TransferRegistrationsToBuckets();
-                        bucket.Execute(deadline);
-
-                        _tick++; // it will take 2^64 * 10ms for this to overflow
-
-                        bucket.ClearReschedule(_rescheduleRegistrations);
-                        ProcessReschedule(deadline - clockDrift);
-                        
-                        clockDrift = deadline - _tickDuration * _tick;
+                        ProcessTick();
+                    }
+                    finally
+                    {
+                        _executingScheduler = null;
                     }
                 }
             }
@@ -208,6 +201,28 @@ namespace Akka.Actor
             {
                 timer.Dispose();
                 CompleteShutdown();
+            }
+        }
+
+        private void ProcessTick()
+        {
+            var deadline = Util.MonotonicClock.GetTicksHighRes() - _startTime;
+            var clockDrift = deadline - _tickDuration * _tick;
+
+            // Catch up with any missed ticks
+            while (clockDrift >= _tickDuration)
+            {
+                var idx = (int)(_tick & _mask);
+                var bucket = _wheel[idx];
+                TransferRegistrationsToBuckets();
+                bucket.Execute(deadline);
+
+                _tick++; // it will take 2^64 * 10ms for this to overflow
+
+                bucket.ClearReschedule(_rescheduleRegistrations);
+                ProcessReschedule(deadline - clockDrift);
+
+                clockDrift = deadline - _tickDuration * _tick;
             }
         }
 
@@ -383,6 +398,13 @@ namespace Akka.Actor
                 _cts.Cancel();
 
             var stopped = _stopped.Task;
+            if (ReferenceEquals(_executingScheduler, this))
+            {
+                // The worker can finish the drain only after this callback returns.
+                _ = DrainWhenStopped(stopped);
+                return;
+            }
+
             if (!stopped.Wait(_shutdownTimeout))
             {
                 Log.Warning("Failed to shutdown scheduler within {0}", _shutdownTimeout);

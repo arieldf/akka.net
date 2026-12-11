@@ -49,6 +49,44 @@ namespace Akka.DistributedData.Tests
             });
         }
 
+        [Theory(DisplayName = "Value-delta dictionary views should agree after a bucket is removed")]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void Should_HideRemovedBucket_When_ValueDeltasRetainHistory(bool removeLastItem)
+        {
+            var initial = ORMultiValueDictionary<string, int>.EmptyWithValueDeltas.AddItem(_node1, "a", 1).ResetDelta();
+            var removed = removeLastItem ? initial.RemoveItem(_node1, "a", 1) : initial.Remove(_node1, "a");
+
+            AssertRemoved(removed);
+            AssertRemoved(initial.Merge(removed));
+            AssertRemoved(initial.MergeDelta(removed.Delta));
+
+            // An explicitly empty bucket still has a live key.
+            var live = removed.SetItems(_node2, "b", ImmutableHashSet<int>.Empty);
+            Assert.False(live.IsEmpty);
+            Assert.Equal(1, live.Count);
+            Assert.Equal("b", Assert.Single(live).Key);
+            Assert.Empty(live["b"]);
+
+            var readded = live.AddItem(_node2, "a", 2);
+            Assert.Equal(2, readded.Count);
+            Assert.Equal(2, Assert.Single(readded["a"]));
+            Assert.Equal(2, Assert.Single(readded.Values));
+
+            static void AssertRemoved(ORMultiValueDictionary<string, int> dictionary)
+            {
+                Assert.True(dictionary.IsEmpty);
+                Assert.Equal(0, dictionary.Count);
+                Assert.Empty(dictionary);
+                Assert.Empty(dictionary.Keys);
+                Assert.Empty(dictionary.Values);
+                Assert.Empty(dictionary.Entries);
+                Assert.False(dictionary.ContainsKey("a"));
+                Assert.False(dictionary.TryGetValue("a", out _));
+                Assert.Throws<KeyNotFoundException>(() => dictionary["a"]);
+            }
+        }
+
         [Fact]
         public void ORMultiDictionary_must_be_able_to_remove_entries()
         {

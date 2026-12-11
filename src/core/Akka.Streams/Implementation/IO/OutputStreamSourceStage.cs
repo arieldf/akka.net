@@ -82,6 +82,7 @@ namespace Akka.Streams.Implementation.IO
                 _request = GetAsyncCallback<(IAdapterToStageMessage Request, TaskCompletionSource<NotUsed> Reply)>(request =>
                 {
                     _closing |= request.Request is Close;
+                    _acknowledgements.RemoveAll(acknowledgement => acknowledgement.Task.IsCanceled);
                     _acknowledgements.Add(request.Reply);
                     AcknowledgeIfDrained();
                 });
@@ -91,11 +92,11 @@ namespace Akka.Streams.Implementation.IO
             public Action DataAvailable { get; }
             public CancellationToken Stopped => _stopped.Token;
 
-            public Task WakeUp(IAdapterToStageMessage request)
+            public TaskCompletionSource<NotUsed> WakeUp(IAdapterToStageMessage request)
             {
                 var reply = TaskEx.NonBlockingTaskCompletionSource<NotUsed>();
                 _request((request, reply));
-                return reply.Task;
+                return reply;
             }
 
             public override void OnPull()
@@ -226,13 +227,13 @@ namespace Akka.Streams.Implementation.IO
 
         private readonly BlockingCollection<ReadOnlySequence<byte>> _dataQueue;
         private readonly Action _dataAvailable;
-        private readonly Func<IAdapterToStageMessage, Task> _request;
+        private readonly Func<IAdapterToStageMessage, TaskCompletionSource<NotUsed>> _request;
         private readonly CancellationToken _stopped;
         private readonly TimeSpan _writeTimeout;
         private bool _closed;
 
         internal OutputStreamAdapter(BlockingCollection<ReadOnlySequence<byte>> dataQueue,
-            Action dataAvailable, Func<IAdapterToStageMessage, Task> request,
+            Action dataAvailable, Func<IAdapterToStageMessage, TaskCompletionSource<NotUsed>> request,
             CancellationToken stopped, TimeSpan writeTimeout)
         {
             _dataQueue = dataQueue;
@@ -271,12 +272,14 @@ namespace Akka.Streams.Implementation.IO
 
         private void SendMessage(IAdapterToStageMessage request)
         {
+            var reply = _request(request);
             try
             {
-                _request(request).WaitAsync(_writeTimeout, _stopped).GetAwaiter().GetResult();
+                reply.Task.WaitAsync(_writeTimeout, _stopped).GetAwaiter().GetResult();
             }
             catch (TimeoutException ex)
             {
+                reply.TrySetCanceled();
                 throw new IOException("Timed out waiting for buffered output to drain", ex);
             }
             catch (OperationCanceledException ex)

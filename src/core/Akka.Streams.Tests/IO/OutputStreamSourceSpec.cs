@@ -366,9 +366,12 @@ namespace Akka.Streams.Tests.IO
                 .Run(_materializer);
             var subscription = await probe.ExpectSubscriptionAsync();
             stream.WriteByte(1);
-            await Assert.ThrowsAsync<IOException>(() => stream.FlushAsync().WaitAsync(Timeout));
+            for (var attempt = 0; attempt < 3; attempt++)
+                await Assert.ThrowsAsync<IOException>(() => stream.FlushAsync().WaitAsync(Timeout));
+
             subscription.Request(1);
             await ExpectNextBytesAsync(probe, new byte[] { 1 });
+            await stream.FlushAsync().WaitAsync(Timeout);
             stream.Dispose();
             await probe.ExpectCompleteAsync();
         }

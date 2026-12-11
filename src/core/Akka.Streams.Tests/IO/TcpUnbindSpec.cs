@@ -6,6 +6,9 @@
 //-----------------------------------------------------------------------
 
 using System;
+using System.Buffers;
+using System.Net;
+using System.Net.Sockets;
 using System.Threading.Tasks;
 using Akka.Streams.Dsl;
 using Akka.TestKit;
@@ -27,6 +30,22 @@ namespace Akka.Streams.Tests.IO
         // production default (5s) so this test exercises the real-world timing exposure.
         public TcpUnbindSpec(ITestOutputHelper helper) : base("", helper)
         {
+        }
+
+        [Fact(DisplayName = nameof(Should_FinishUnbinding_When_LastPendingConnectionMaterializes))]
+        public async Task Should_FinishUnbinding_When_LastPendingConnectionMaterializes()
+        {
+            var (bindingTask, incoming) = Sys.TcpStream().Bind("127.0.0.1", 0)
+                .ToMaterialized(Sink.Queue<Tcp.IncomingConnection>(), Keep.Both).Run(Materializer);
+            var binding = await bindingTask.WaitAsync(TimeSpan.FromSeconds(3));
+            using var client = new TcpClient();
+            await client.ConnectAsync((IPEndPoint)binding.LocalAddress);
+            var connection = await incoming.PullAsync().WaitAsync(TimeSpan.FromSeconds(3));
+            var unbound = binding.Unbind();
+            Assert.NotSame(unbound, await Task.WhenAny(unbound, Task.Delay(100)));
+
+            connection.Value.HandleWith(Flow.Create<ReadOnlySequence<byte>>(), Materializer);
+            await unbound.WaitAsync(TimeSpan.FromSeconds(2));
         }
 
         [Fact(DisplayName = "Unbind should complete promptly when no connection is awaiting initialization")]

@@ -5,6 +5,7 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+#nullable enable warnings
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -153,33 +154,33 @@ namespace Akka.DistributedData
             }
         }
 
-        public bool HasDeltaEntries(string key)
-        {
-            if (_deltaEntries.TryGetValue(key, out var entries))
-            {
-                return !entries.IsEmpty;
-            }
-
-            return false;
-        }
+        public bool HasDeltaEntries(string key) => _deltaEntries.ContainsKey(key);
 
         public void CleanupDeltaEntries()
         {
+            if (_deltaEntries.IsEmpty)
+                return;
+
             var all = AllNodes;
             if (all.IsEmpty)
-                _deltaEntries = ImmutableDictionary<string, ImmutableSortedDictionary<long, IReplicatedData>>.Empty;
-            else
             {
-                _deltaEntries = _deltaEntries.Select(entry =>
-                    {
-                        var minVersion = FindSmallestVersionPropagatedToAllNodes(entry.Key, all);
-                        var deltasAfterMin = DeltaEntriesAfter(entry.Value, minVersion);
-                        //TODO perhaps also remove oldest when deltaCounter is too far ahead (e.g. 10 cycles)
-
-                        return new KeyValuePair<string, ImmutableSortedDictionary<long, IReplicatedData>>(entry.Key, deltasAfterMin);
-                    })
-                    .ToImmutableDictionary();
+                _deltaEntries = ImmutableDictionary<string, ImmutableSortedDictionary<long, IReplicatedData>>.Empty;
+                return;
             }
+
+            // Keep versions and peer progress, but stop scanning fully propagated keys on every tick.
+            var pending = ImmutableDictionary.CreateBuilder<string, ImmutableSortedDictionary<long, IReplicatedData>>();
+            foreach (var entry in _deltaEntries)
+            {
+                var minVersion = FindSmallestVersionPropagatedToAllNodes(entry.Key, all);
+                var remaining = DeltaEntriesAfter(entry.Value, minVersion);
+                if (!remaining.IsEmpty)
+                {
+                    pending.Add(entry.Key, remaining);
+                }
+            }
+
+            _deltaEntries = pending.ToImmutable();
         }
 
         public void CleanupRemovedNode(Address address)

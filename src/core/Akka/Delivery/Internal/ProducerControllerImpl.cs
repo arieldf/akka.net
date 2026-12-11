@@ -259,22 +259,18 @@ internal sealed class ProducerController<T> : ReceiveActor, IWithTimers
 
     private void BecomeActive(State state)
     {
-        CurrentState = state;
-        var requested = false;
-        if (CurrentState.Unconfirmed.IsEmpty)
+        if (state.Unconfirmed.IsEmpty)
         {
-            requested = true;
-
-            CurrentState.Producer.Tell(new RequestNext<T>(ProducerId, 1L, 0, Self));
+            // Grant one initial send, including when all previous messages were confirmed before recovery.
+            CurrentState = state with { Requested = true, RequestedSeqNr = state.CurrentSeqNr };
+            state.Producer.Tell(new RequestNext<T>(ProducerId, state.CurrentSeqNr, state.ConfirmedSeqNr, Self));
         }
-        else // will only be true if we've loaded our state from persistence
+        else
         {
-            _log.Debug("Starting with [{0}] unconfirmed", CurrentState.Unconfirmed.Count);
+            CurrentState = state;
+            _log.Debug("Starting with [{0}] unconfirmed", state.Unconfirmed.Count);
             Self.Tell(ResendFirst.Instance);
-            requested = false;
         }
-
-        CurrentState = CurrentState with { Requested = requested };
 
         Become(Active);
     }

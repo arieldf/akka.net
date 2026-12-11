@@ -50,23 +50,13 @@ namespace Akka.Hosting
             _registry = registry;
         }
 
-        private IActorRef? _internalRef = null;
-
         /// <inheritdoc cref="IRequiredActor{TActor}.ActorRef"/>
         public IActorRef ActorRef
         {
             get
             {
-                // attempt 1 - used cached value
-                if (_internalRef != null)
-                    return _internalRef;
-
-                // attempt 2 - synchronously check the registry (fast path)
-                if (_registry.TryGet<TActor>(out var internalRef))
-                {
-                    return _internalRef = internalRef;
-                }
-
+                if (_registry.TryGet<TActor>(out var actor))
+                    return actor;
 
                 throw new MissingActorRegistryEntryException(
                     $"Unable to resolve actor type [{typeof(TActor)})] - if you're using IRequiredActor<T> inside the constructor" +
@@ -75,21 +65,8 @@ namespace Akka.Hosting
         }
         
         /// <inheritdoc cref="IRequiredActor{TActor}.GetAsync"/>
-        public async Task<IActorRef> GetAsync(CancellationToken cancellationToken = default)
-        {
-            // attempt 1 - used cached value
-            if (_internalRef != null)
-                return _internalRef;
-
-            // attempt 2 - synchronously check the registry (fast path)
-            if (_registry.TryGet<TActor>(out var internalRef))
-            {
-                return _internalRef = internalRef;
-            }
-
-            // attempt 3 - wait for the actor to be registered
-            return _internalRef = await _registry.GetAsync<TActor>(cancellationToken).ConfigureAwait(false);
-        }
+        public Task<IActorRef> GetAsync(CancellationToken cancellationToken = default)
+            => _registry.GetAsync<TActor>(cancellationToken);
     }
 
     /// <summary>

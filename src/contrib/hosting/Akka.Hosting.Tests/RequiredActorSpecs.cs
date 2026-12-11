@@ -50,6 +50,35 @@ public class RequiredActorSpecs
         }
     }
     
+    [Fact(DisplayName = "Required actor should resolve the replacement when its registration is overwritten")]
+    public async Task Should_ResolveReplacement_When_RegistrationIsOverwritten()
+    {
+        using var host = new HostBuilder()
+            .ConfigureServices(services => services.AddAkka("Replacement", (_, _) => { }))
+            .Build();
+        await host.StartAsync();
+        try
+        {
+            var system = host.Services.GetRequiredService<ActorSystem>();
+            var registry = ActorRegistry.For(system);
+            var required = host.Services.GetRequiredService<IRequiredActor<MyActorType>>();
+            var first = system.ActorOf(Props.Create<MyActorType>());
+            var replacement = system.ActorOf(Props.Create<MyActorType>());
+            var waiting = required.GetAsync();
+            registry.Register<MyActorType>(first);
+            Assert.Equal(first, await waiting);
+            Assert.Equal(first, required.ActorRef);
+
+            registry.Register<MyActorType>(replacement, overwrite: true);
+            Assert.Equal(replacement, required.ActorRef);
+            Assert.Equal(replacement, await required.GetAsync());
+        }
+        finally
+        {
+            await host.StopAsync();
+        }
+    }
+
     [Fact]
     public async Task ShouldRetrieveRequiredActorFromIServiceProvider()
     {

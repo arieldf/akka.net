@@ -15,6 +15,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Akka.Actor;
 using Akka.MultiNode.TestAdapter.Configuration;
+using Akka.MultiNode.TestAdapter.Internal.Persistence;
 using Akka.MultiNode.TestAdapter.Internal.Sinks;
 using Akka.MultiNode.TestAdapter.NodeRunner;
 using Akka.Remote.TestKit;
@@ -147,6 +148,14 @@ namespace Akka.MultiNode.TestAdapter.Internal
                 });
             }
 
+            await aggregator.RunAsync(async () =>
+            {
+                var path = Path.Combine(_options.OutputDirectory, TestCase.DisplayName,
+                    $"node{_test.Node}__{_test.Role}__{_options.Platform}.txt");
+                await TestLogFile.WriteAsync(path, _options.AppendLogOutput, writer => writer.Write(Output),
+                    _cancellationTokenSource.Token);
+            });
+
             TestResultMessage testResult;
             var exception = aggregator.ToException();
             if (exception == null)
@@ -177,25 +186,6 @@ namespace Akka.MultiNode.TestAdapter.Internal
             }
 
             _messageBus.QueueMessage(testResult);
-            var specFolder = Directory.CreateDirectory(Path.Combine(_options.OutputDirectory, TestCase.DisplayName));
-            var logFilePath = Path.GetFullPath(Path.Combine(specFolder.FullName, $"node{_test.Node}__{_test.Role}__{_options.Platform}.txt"));
-            bool dumpSuccess;
-            do
-            {
-                try
-                {
-                    if(!_options.AppendLogOutput && File.Exists(logFilePath))
-                        File.Delete(logFilePath);
-                    
-                    File.AppendAllText(logFilePath, Output);
-                    dumpSuccess = true;
-                }
-                catch
-                {
-                    dumpSuccess = false;
-                }
-            } while (!dumpSuccess);
-
             _messageBus.QueueMessage(new TestFinished(_test, summary.Time, Output));
             
             return summary;

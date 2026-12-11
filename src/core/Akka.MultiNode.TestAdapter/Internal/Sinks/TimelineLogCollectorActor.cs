@@ -8,12 +8,12 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using Akka.Actor;
 using Akka.Event;
+using Akka.MultiNode.TestAdapter.Internal.Persistence;
 
 namespace Akka.MultiNode.TestAdapter.Internal.Sinks
 {
@@ -57,35 +57,23 @@ namespace Akka.MultiNode.TestAdapter.Internal.Sinks
                 Sender.Tell(_timeline.Select(pairs => pairs.Value).SelectMany(msg => msg).Select(m => m.ToString()).ToArray());
             });
             
-            Receive<DumpToFile>(dump =>
+            ReceiveAsync<DumpToFile>(async dump =>
             {
-                // Verify that directory exists
-                var dir = new DirectoryInfo(Path.GetDirectoryName(dump.FilePath));
-                if (!dir.Exists)
-                    dir.Create();
-
-                var lines = 
-                    _timeline.Select(pairs => pairs.Value).SelectMany(msg => msg).Select(m => m.ToString()).ToArray();
-                bool dumpSuccess;
-                do
+                try
                 {
-                    try
+                    await TestLogFile.WriteAsync(dump.FilePath, _appendLogOutput, writer =>
                     {
-                        if(!_appendLogOutput && File.Exists(dump.FilePath))
-                            File.Delete(dump.FilePath);
-                        
-                        File.AppendAllLines(dump.FilePath, lines);
-                        dumpSuccess = true;
-                    }
-                    catch
-                    {
-                        dumpSuccess = false;
-                    }
-                } while (!dumpSuccess);
-                
-                Sender.Tell(Done.Instance);
+                        foreach (var entry in _timeline.Values.SelectMany(messages => messages))
+                            writer.WriteLine(entry);
+                    });
+                    Sender.Tell(Done.Instance);
+                }
+                catch (Exception ex)
+                {
+                    Sender.Tell(new Status.Failure(ex));
+                }
             });
-            
+
             Receive<PrintToConsole>(_ =>
             {
                 var logsPerTest = _timeline

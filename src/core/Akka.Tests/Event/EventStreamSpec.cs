@@ -78,6 +78,31 @@ namespace Akka.Tests.Event
             await ExpectNoMsgAsync(TimeSpan.FromSeconds(1));
         }
 
+        [Fact(DisplayName = "EventStream should clean up a terminated subscriber after a partial unsubscribe")]
+        public async Task Should_RemoveRemainingSubscription_When_SubscriberTerminates()
+        {
+            var bus = new EventStream(true);
+            bus.StartUnsubscriber(Sys.AsInstanceOf<ActorSystemImpl>());
+            var subscriber = CreateTestProbe();
+            var barrier = CreateTestProbe();
+            var log = CreateTestProbe();
+            bus.Subscribe(log.Ref, typeof(Debug));
+            bus.Subscribe(subscriber.Ref, typeof(A));
+            bus.Subscribe(subscriber.Ref, typeof(M));
+
+            bus.Unsubscribe(subscriber.Ref, typeof(A));
+            bus.Publish(new M { Value = 1 });
+            await subscriber.ExpectMsgAsync(new M { Value = 1 }, TimeSpan.FromSeconds(3));
+
+            // Wait until the unsubscriber has processed the preceding subscription changes.
+            bus.Subscribe(barrier.Ref, typeof(A));
+            await log.FishForMessageAsync<Debug>(
+                message => message.Message.ToString().Contains($"watching {barrier.Ref} in order"), TimeSpan.FromSeconds(3));
+
+            Sys.Stop(subscriber.Ref);
+            await AwaitAssertAsync(() => Assert.False(bus.HasSubscriptions(subscriber.Ref)), TimeSpan.FromSeconds(3));
+        }
+
         [Fact]
         public void Not_allow_null_as_subscriber()
         {

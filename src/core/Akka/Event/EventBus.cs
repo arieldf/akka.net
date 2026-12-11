@@ -133,6 +133,15 @@ namespace Akka.Event
             }
         }
 
+        internal bool HasSubscriptions(TSubscriber subscriber)
+        {
+            lock (_classifiers)
+            {
+                return _classifiers.Values.Any(subscriptions =>
+                    subscriptions.Any(subscription => subscription.Subscriber.Equals(subscriber)));
+            }
+        }
+
         private void ClearCache()
         {
             _cache = new ConcurrentDictionary<TClassifier, List<TSubscriber>>();

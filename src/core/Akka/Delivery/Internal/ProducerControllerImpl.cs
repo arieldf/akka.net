@@ -310,31 +310,6 @@ internal sealed class ProducerController<T> : ReceiveActor, IWithTimers
             }
         });
 
-        // receiving a live message without an explicit ACK target
-        Receive<T>(sendNext =>
-        {
-            CheckReceiveMessageRemainingChunkState();
-            var chunks = Chunk(sendNext, false, _serialization.Value);
-
-            if (DurableProducerQueueRef.IsEmpty)
-            {
-                // TODO: optimize this with spans and slices
-                OnMsg(chunks.First(), CurrentState.ReplyAfterStore, chunks.Skip(1).ToImmutableList());
-            }
-            else
-            {
-                var seqMsg = chunks.First();
-                StoreMessageSent(
-                    DurableProducerQueue.MessageSent<T>.FromMessageOrChunked(seqMsg.SeqNr, seqMsg.Message, seqMsg.Ack,
-                        DurableProducerQueue.NoQualifier, _timeProvider.Now.Ticks), 1);
-
-                CurrentState = CurrentState with
-                {
-                    RemainingChunks = chunks, StoreMessageSentInProgress = seqMsg.SeqNr
-                };
-            }
-        });
-
         Receive<StoreMessageSentCompleted<T>>(completed =>
         {
             ReceiveStoreMessageSentCompleted(completed.MessageSent.SeqNr);
@@ -361,7 +336,34 @@ internal sealed class ProducerController<T> : ReceiveActor, IWithTimers
         Receive<DurableQueueTerminated>(_ =>
             throw new IllegalStateException("DurableQueue was unexpectedly terminated."));
 
-        ReceiveAny(_ => throw new InvalidOperationException($"Unexpected message: {_.GetType()}"));
+        // A payload type such as object also matches control messages. Dispatch the protocol first.
+        // receiving a live message without an explicit ACK target
+        Receive<T>(sendNext =>
+        {
+            CheckReceiveMessageRemainingChunkState();
+            var chunks = Chunk(sendNext, false, _serialization.Value);
+
+            if (DurableProducerQueueRef.IsEmpty)
+            {
+                // TODO: optimize this with spans and slices
+                OnMsg(chunks.First(), CurrentState.ReplyAfterStore, chunks.Skip(1).ToImmutableList());
+            }
+            else
+            {
+                var seqMsg = chunks.First();
+                StoreMessageSent(
+                    DurableProducerQueue.MessageSent<T>.FromMessageOrChunked(seqMsg.SeqNr, seqMsg.Message, seqMsg.Ack,
+                        DurableProducerQueue.NoQualifier, _timeProvider.Now.Ticks), 1);
+
+                CurrentState = CurrentState with
+                {
+                    RemainingChunks = chunks, StoreMessageSentInProgress = seqMsg.SeqNr
+                };
+            }
+        });
+
+        if (typeof(T) != typeof(object))
+            ReceiveAny(_ => throw new InvalidOperationException($"Unexpected message: {_.GetType()}"));
     }
 
     protected override void PreStart()

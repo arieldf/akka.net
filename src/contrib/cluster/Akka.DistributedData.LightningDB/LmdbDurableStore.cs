@@ -145,12 +145,17 @@ namespace Akka.DistributedData.LightningDB
                 MapSize = _mapSize,
                 MaxDatabases = 1
             };
-            env.Open(EnvironmentOpenFlags.NoLock);
-
-            using (var tx = env.BeginTransaction())
-            using (tx.OpenDatabase(DatabaseName, new DatabaseConfiguration { Flags = DatabaseOpenFlags.Create }))
+            try
             {
-                tx.Commit();
+                env.Open(EnvironmentOpenFlags.NoLock);
+                using var tx = env.BeginTransaction();
+                using var db = tx.OpenDatabase(DatabaseName, new DatabaseConfiguration { Flags = DatabaseOpenFlags.Create });
+                tx.Commit().ThrowOnError();
+            }
+            catch
+            {
+                env.Dispose();
+                throw;
             }
 
             t0.Stop();
@@ -189,7 +194,7 @@ namespace Akka.DistributedData.LightningDB
             var keyLength = Encoding.UTF8.GetByteCount(key);
             Span<byte> keyBytes = keyLength <= MaxStackKeySize ? stackalloc byte[keyLength] : new byte[keyLength];
             Encoding.UTF8.GetBytes(key, keyBytes);
-            tx.Put(db, keyBytes, WriteRecord(envelope));
+            tx.Put(db, keyBytes, WriteRecord(envelope)).ThrowOnError();
         }
 
         private DurableDataEnvelope ReadRecord(byte[] record)
@@ -225,16 +230,8 @@ namespace Akka.DistributedData.LightningDB
                         using(var tx = env.BeginTransaction())
                         using (var db = tx.OpenDatabase(DatabaseName))
                         {
-                            try
-                            {
-                                PutRecord(tx, db, store.Key, store.Data);
-                                tx.Commit();
-                            }
-                            catch (Exception)
-                            {
-                                tx.Abort();
-                                throw;
-                            }
+                            PutRecord(tx, db, store.Key, store.Data);
+                            tx.Commit().ThrowOnError();
                         }
                     }
                     else
@@ -256,7 +253,18 @@ namespace Akka.DistributedData.LightningDB
                 }
             });
 
-            Receive<WriteBehind>(_ => DoWriteBehind());
+            Receive<WriteBehind>(_ =>
+            {
+                try
+                {
+                    DoWriteBehind();
+                }
+                catch (Exception cause)
+                {
+                    _log.Error(cause, "Failed to flush [{0}] durable keys. Retrying in [{1}].", _pending.Count, _writeBehindInterval);
+                    Timers.StartSingleTimer("write-behind", WriteBehind.Instance, _writeBehindInterval);
+                }
+            });
         }
 
         private void Init()
@@ -307,40 +315,20 @@ namespace Akka.DistributedData.LightningDB
 
         private void DoWriteBehind()
         {
-            if (_pending.Count > 0)
-            {
-                var t0 = Stopwatch.StartNew();
-                using (var env = GetLightningEnvironment())
-                using (var tx = env.BeginTransaction())
-                {
-                    try
-                    {
-                        using (var db = tx.OpenDatabase(DatabaseName))
-                        {
-                            foreach (var entry in _pending)
-                                PutRecord(tx, db, entry.Key, entry.Value);
-                            tx.Commit();
+            if (_pending.Count == 0)
+                return;
 
-                            t0.Stop();
-                            if (_log.IsDebugEnabled)
-                            {
-                                _log.Debug($"store and commit of [{_pending.Count}] entries took {t0.ElapsedMilliseconds} ms");
-                            }
-                        }
-                    }
-                    catch (Exception cause)
-                    {
-                        _log.Error(cause, "failed to store [{0}]", string.Join(", ", _pending.Keys));
-                        tx.Abort();
-                        throw;
-                    }
-                    finally
-                    {
-                        t0.Stop();
-                        _pending.Clear();
-                    }
-                }
-            }
+            var t0 = Stopwatch.StartNew();
+            using var env = GetLightningEnvironment();
+            using var tx = env.BeginTransaction();
+            using var db = tx.OpenDatabase(DatabaseName);
+            foreach (var entry in _pending)
+                PutRecord(tx, db, entry.Key, entry.Value);
+            tx.Commit().ThrowOnError();
+
+            if (_log.IsDebugEnabled)
+                _log.Debug($"store and commit of [{_pending.Count}] entries took {t0.ElapsedMilliseconds} ms");
+            _pending.Clear();
         }
 
         public ITimerScheduler Timers { get; set; } = null!; // Injected by the actor system.

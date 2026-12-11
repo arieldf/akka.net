@@ -36,6 +36,20 @@ namespace Akka.Streams.Tests.Dsl
 
         private ActorMaterializer Materializer { get; }
 
+        [Theory]
+        [InlineData(3)]
+        [InlineData(5)]
+        public async Task Should_FrameEscapedQuote_AfterOddBackslashRun(int backslashes)
+        {
+            var input = "{\"value\":\"" + new string('\\', backslashes) + "\"}x\"}";
+            var chunks = Encoding.UTF8.GetBytes(input)
+                .Select(b => new ReadOnlySequence<byte>(new[] { b }));
+            var frames = await Source.From(chunks).Via(JsonFraming.ObjectScanner(256))
+                .RunWith(Sink.Seq<ReadOnlySequence<byte>>(), Materializer);
+
+            Assert.Equal(input, Encoding.UTF8.GetString(Assert.Single(frames).ToArray()));
+        }
+
         [Fact]
         public async Task Collecting_multiple_json_should_parse_json_array()
         {

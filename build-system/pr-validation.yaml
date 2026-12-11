@@ -366,6 +366,41 @@ jobs:
           contents: '*.log'
           artifactName: 'aot_canary_logs-$(Build.BuildId)'
 
+  - job: RemindersAotCanary
+    displayName: "Reminders AOT canary (Linux)"
+    timeoutInMinutes: 60
+    pool:
+      vmImage: ubuntu-latest
+    steps:
+      - checkout: self
+
+      - task: UseDotNet@2
+        inputs:
+          packageType: sdk
+          useGlobalJson: true
+
+      - bash: |
+          set -euo pipefail
+          mkdir -p "$(Agent.TempDirectory)/reminders-logs"
+          bash src/contrib/reminders/aot/test-check-aot-warnings.sh
+          dotnet publish src/contrib/reminders/aot/Akka.Reminders.AOT.App -r linux-x64 -c Release \
+            --artifacts-path "$(Agent.TempDirectory)/reminders-build" \
+            -o "$(Agent.TempDirectory)/reminders-app" 2>&1 | tee "$(Agent.TempDirectory)/reminders-logs/publish.log"
+          bash src/contrib/reminders/aot/check-aot-warnings.sh "$(Agent.TempDirectory)/reminders-logs/publish.log"
+        displayName: 'Publish Reminders and check Native AOT warnings'
+
+      - bash: |
+          set -euo pipefail
+          timeout 300 "$(Agent.TempDirectory)/reminders-app/Akka.Reminders.AOT.App" 2>&1 | tee "$(Agent.TempDirectory)/reminders-logs/run.log"
+          grep -Fx 'AOT CANARY OK' "$(Agent.TempDirectory)/reminders-logs/run.log"
+        displayName: 'Run in-memory reminders and restore SQLite reminders in a fresh process'
+
+      - task: PublishBuildArtifacts@1
+        condition: always()
+        inputs:
+          pathtoPublish: '$(Agent.TempDirectory)/reminders-logs'
+          artifactName: 'reminders_aot_logs-$(Build.BuildId)'
+
   - template: azure-pipeline.template.yaml
     parameters:
       name: "docfx_test"

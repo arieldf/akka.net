@@ -7,16 +7,25 @@
 # Fails when the log has a warning from an Akka.Reminders member, or any warning that is not in
 # the baseline. Baseline entries that no longer appear are reported but do not fail the check.
 set -euo pipefail
+export LC_ALL=C
 
 log="${1:?usage: check-aot-warnings.sh <publish.log> [baseline|--print]}"
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 baseline="${2:-$script_dir/Akka.Reminders.AOT.App/aot-warnings.baseline.txt}"
 
-# "ILC : Trim analysis warning IL2057: Member: text [/path/to/project.csproj]" -> "IL2057: Member: text"
+if [[ ! -f "$log" || ! -r "$log" || ! -s "$log" ]]; then
+    echo "Missing, unreadable or empty publish log: $log" >&2
+    exit 1
+fi
+
+# Keep a clean publish (zero warnings) distinct from an error reading the log.
 normalize() {
-    grep -E 'warning IL[0-9]+' "$1" \
-        | sed -E 's/ \[[^]]*\.csproj\]$//; s/^.*warning (IL[0-9]+): /\1: /' \
-        | sort -u || true
+    awk '/warning IL[0-9]+:/ {
+        sub(/\r$/, "")
+        sub(/ \[[^]]*\.csproj\]$/, "")
+        sub(/^.*warning IL/, "IL")
+        print
+    }' "$1" | sort -u
 }
 
 actual="$(mktemp)"
@@ -30,7 +39,7 @@ if [[ "$baseline" == "--print" ]]; then
     exit 0
 fi
 
-grep -vE '^\s*(#|$)' "$baseline" | sort -u > "$expected"
+awk '{ sub(/\r$/, "") } !/^[[:space:]]*(#|$)/' "$baseline" | sort -u > "$expected"
 
 status=0
 

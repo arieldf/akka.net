@@ -106,11 +106,8 @@ namespace Akka.Cluster.Tests.SBR
             // manual ticks used in this test
             public override TimeSpan TickInterval => Tick == TimeSpan.Zero ? base.TickInterval : Tick;
 
-            // immediate overdue if Duration.Zero is used
-            protected override Deadline NewStableDeadline()
-            {
-                return base.NewStableDeadline() + TimeSpan.FromMilliseconds(-1);
-            }
+            private TimeSpan _clockOffset;
+            protected override TimeSpan MonotonicNow => base.MonotonicNow + _clockOffset;
 
             ImmutableHashSet<Address> downed = ImmutableHashSet<Address>.Empty;
 
@@ -131,6 +128,9 @@ namespace Akka.Cluster.Tests.SBR
             {
                 switch (message)
                 {
+                    case TimeSpan advance:
+                        _clockOffset += advance;
+                        return true;
                     case ClusterEvent.UnreachableMember m when Strategy.Unreachable.Contains(m.Member.UniqueAddress):
                         // already unreachable
                         return true;
@@ -2256,6 +2256,37 @@ namespace Akka.Cluster.Tests.SBR
             setup.ExpectDownCalled(MemberA, MemberB, MemberC, MemberD, MemberE, MemberF);
         }
         
+        [Theory(DisplayName = "Should evaluate stability and instability with elapsed monotonic time")]
+        [InlineData(90, false)]
+        [InlineData(150, true)]
+        public async Task Should_AdvanceDowningDeadlines_When_MonotonicTimeElapses(int minutes, bool downAll)
+        {
+            var setup = new SetupKeepMajority(this, TimeSpan.FromHours(1), MemberA.UniqueAddress, null,
+                downAllWhenUnstable: TimeSpan.FromHours(1));
+            try
+            {
+                setup.MemberUp(MemberA, MemberB, MemberC);
+                setup.Leader(MemberA);
+                setup.Unreachable(MemberC);
+                setup.Tick();
+                await ExpectNoMsgAsync(TimeSpan.FromMilliseconds(100));
+
+                setup.A.Tell(TimeSpan.FromMinutes(minutes));
+                setup.Tick();
+                var count = downAll ? 3 : 1;
+                var downed = new List<Address>();
+                for (var i = 0; i < count; i++)
+                    downed.Add((await ExpectMsgAsync<DownCalled>(TimeSpan.FromSeconds(3))).Address);
+                downed.Should().BeEquivalentTo(downAll
+                    ? new[] { MemberA.Address, MemberB.Address, MemberC.Address }
+                    : new[] { MemberC.Address });
+            }
+            finally
+            {
+                Sys.Stop(setup.A);
+            }
+        }
+
         [Fact]
         public void Split_Brain_Resolver_must_down_other_side_when_lease_can_be_acquired()
         {

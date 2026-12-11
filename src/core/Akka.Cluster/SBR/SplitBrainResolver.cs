@@ -76,12 +76,12 @@ namespace Akka.Cluster.SBR
         private ILoggingAdapter _log;
 
 
-        private ReachabilityChangedStats _reachabilityChangedStats = new(DateTime.UtcNow, DateTime.UtcNow, 0);
+        private ReachabilityChangedStats _reachabilityChangedStats = new(TimeSpan.Zero, TimeSpan.Zero, 0);
 
         private IReleaseLeaseCondition _releaseLeaseCondition = ReleaseLeaseCondition.NoLease.Instance;
         private bool _selfMemberAdded;
 
-        private Deadline _stableDeadline;
+        private TimeSpan _stableDeadline;
 
         protected SplitBrainResolverBase(TimeSpan stableAfter, DowningStrategy strategy)
         {
@@ -125,20 +125,16 @@ namespace Akka.Cluster.SBR
         //  private def internalDispatcher: ExecutionContext =
         //    context.system.asInstanceOf[ExtendedActorSystem].dispatchers.internalDispatcher
 
-        // overridden in tests
-        protected virtual Deadline NewStableDeadline()
-        {
-            return Deadline.Now + StableAfter;
-        }
+        protected virtual TimeSpan MonotonicNow => Context.System.Scheduler.HighResMonotonicClock;
 
         public void ResetStableDeadline()
         {
-            _stableDeadline = NewStableDeadline();
+            _stableDeadline = MonotonicNow + StableAfter;
         }
 
         private void ResetReachabilityChangedStats()
         {
-            var now = DateTime.UtcNow;
+            var now = MonotonicNow;
             _reachabilityChangedStats = new ReachabilityChangedStats(now, now, 0);
         }
 
@@ -340,7 +336,7 @@ namespace Akka.Cluster.SBR
             // aggressively as possible if time is out
             if (_reachabilityChangedStats.ChangeCount > 0)
             {
-                var now = DateTime.UtcNow;
+                var now = MonotonicNow;
                 var durationSinceLatestChange = now - _reachabilityChangedStats.LatestChangeTimestamp;
                 var durationSinceFirstChange = now - _reachabilityChangedStats.FirstChangeTimestamp;
 
@@ -350,7 +346,7 @@ namespace Akka.Cluster.SBR
                     Log.Warning(
                         //ClusterLogMarker.sbrInstability,
                         "SBR detected instability and will down all nodes: {0}",
-                        _reachabilityChangedStats);
+                        _reachabilityChangedStats.Describe(now));
                     ActOnDecision(DownAll.Instance);
                 }
                 else if (!downAllWhenUnstableEnabled && durationSinceLatestChange > StableAfter + StableAfter)
@@ -362,7 +358,7 @@ namespace Akka.Cluster.SBR
                 }
             }
 
-            if (IsResponsible && !Strategy.Unreachable.IsEmpty && _stableDeadline.IsOverdue)
+            if (IsResponsible && !Strategy.Unreachable.IsEmpty && MonotonicNow >= _stableDeadline)
                 switch (Strategy.Decide())
                 {
                     case IAcquireLeaseDecision decision:
@@ -409,7 +405,7 @@ namespace Akka.Cluster.SBR
             switch (_releaseLeaseCondition)
             {
                 case ReleaseLeaseCondition.WhenTimeElapsed rlc:
-                    if (rlc.Deadline.IsOverdue)
+                    if (MonotonicNow >= rlc.Deadline)
                         ReleaseLease(); // reply message is ReleaseLeaseResult, which will update the releaseLeaseCondition
                     break;
             }
@@ -424,7 +420,7 @@ namespace Akka.Cluster.SBR
             if (!downedNodes.IsEmpty)
                 _releaseLeaseCondition = new ReleaseLeaseCondition.WhenMembersRemoved(downedNodes);
             else if (_releaseLeaseCondition is ReleaseLeaseCondition.NoLease)
-                _releaseLeaseCondition = new ReleaseLeaseCondition.WhenTimeElapsed(Deadline.Now + ReleaseLeaseAfter);
+                _releaseLeaseCondition = new ReleaseLeaseCondition.WhenTimeElapsed(MonotonicNow + ReleaseLeaseAfter);
         }
 
         private void OnAcquireLease()
@@ -492,7 +488,7 @@ namespace Akka.Cluster.SBR
             switch (_releaseLeaseCondition)
             {
                 case ReleaseLeaseCondition.WhenTimeElapsed rlc:
-                    if (released && rlc.Deadline.IsOverdue)
+                    if (released && MonotonicNow >= rlc.Deadline)
                     {
                         Log.Info("SBR released lease.");
                         _releaseLeaseCondition = ReleaseLeaseCondition.NoLease.Instance; // released successfully
@@ -567,8 +563,8 @@ namespace Akka.Cluster.SBR
                     Strategy.AddUnreachable(m);
                     UpdateReachabilityChangedStats();
                     ResetReachabilityChangedStatsIfAllUnreachableDowned();
-                    if (!_reachabilityChangedStats.IsEmpty)
-                        Log.Debug("SBR noticed {0}", _reachabilityChangedStats);
+                    if (Log.IsDebugEnabled && !_reachabilityChangedStats.IsEmpty)
+                        Log.Debug("SBR noticed {0}", _reachabilityChangedStats.Describe(MonotonicNow));
                 });
             }
         }
@@ -583,8 +579,8 @@ namespace Akka.Cluster.SBR
                     Strategy.AddReachable(m);
                     UpdateReachabilityChangedStats();
                     ResetReachabilityChangedStatsIfAllUnreachableDowned();
-                    if (!_reachabilityChangedStats.IsEmpty)
-                        Log.Debug("SBR noticed {0}", _reachabilityChangedStats);
+                    if (Log.IsDebugEnabled && !_reachabilityChangedStats.IsEmpty)
+                        Log.Debug("SBR noticed {0}", _reachabilityChangedStats.Describe(MonotonicNow));
                 });
             }
         }
@@ -596,7 +592,7 @@ namespace Akka.Cluster.SBR
 
         private void UpdateReachabilityChangedStats()
         {
-            var now = DateTime.UtcNow;
+            var now = MonotonicNow;
             if (_reachabilityChangedStats.ChangeCount == 0)
                 _reachabilityChangedStats = new ReachabilityChangedStats(now, now, 1);
             else
@@ -684,7 +680,7 @@ namespace Akka.Cluster.SBR
 
                             if (remainingDownedNodes.IsEmpty)
                                 _releaseLeaseCondition =
-                                    new ReleaseLeaseCondition.WhenTimeElapsed(Deadline.Now + ReleaseLeaseAfter);
+                                    new ReleaseLeaseCondition.WhenTimeElapsed(MonotonicNow + ReleaseLeaseAfter);
                             else
                                 _releaseLeaseCondition =
                                     new ReleaseLeaseCondition.WhenMembersRemoved(remainingDownedNodes);
@@ -754,7 +750,7 @@ namespace Akka.Cluster.SBR
 
         protected class ReachabilityChangedStats
         {
-            public ReachabilityChangedStats(DateTime firstChangeTimestamp, DateTime latestChangeTimestamp,
+            public ReachabilityChangedStats(TimeSpan firstChangeTimestamp, TimeSpan latestChangeTimestamp,
                 long changeCount)
             {
                 FirstChangeTimestamp = firstChangeTimestamp;
@@ -762,17 +758,16 @@ namespace Akka.Cluster.SBR
                 ChangeCount = changeCount;
             }
 
-            public DateTime FirstChangeTimestamp { get; }
-            public DateTime LatestChangeTimestamp { get; }
+            public TimeSpan FirstChangeTimestamp { get; }
+            public TimeSpan LatestChangeTimestamp { get; }
             public long ChangeCount { get; }
 
             public bool IsEmpty => ChangeCount == 0;
 
-            public override string ToString()
+            public string Describe(TimeSpan now)
             {
                 if (IsEmpty) return "reachability unchanged";
 
-                var now = DateTime.UtcNow;
                 return
                     $"reachability changed {ChangeCount} times since {(now - FirstChangeTimestamp).TotalMilliseconds} ms ago, " +
                     $"latest change was {(now - LatestChangeTimestamp).TotalMilliseconds} ms ago";
@@ -806,12 +801,12 @@ namespace Akka.Cluster.SBR
 
             public class WhenTimeElapsed : IReleaseLeaseCondition
             {
-                public WhenTimeElapsed(Deadline deadline)
+                public WhenTimeElapsed(TimeSpan deadline)
                 {
                     Deadline = deadline;
                 }
 
-                public Deadline Deadline { get; }
+                public TimeSpan Deadline { get; }
             }
         }
     }

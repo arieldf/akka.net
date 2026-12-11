@@ -6,6 +6,7 @@
 //-----------------------------------------------------------------------
 
 using System;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Akka.Event;
@@ -68,11 +69,8 @@ namespace Akka.TestKit
                         Sys.Log.Warning("AwaitAssert failed, timeout [{0}] is over after [{1}] attempts and [{2}] elapsed time", max, attempts, stopped - start);
                         throw;
                     }
-                        
+                    await Task.Delay((stop - stopped).Min(intervalValue), cancellationToken);
                 }
-                
-                var t = (stop - Now).Min(intervalValue);
-                await Task.Delay(t, cancellationToken);
             }
         }
 
@@ -97,30 +95,32 @@ namespace Akka.TestKit
             if(intervalValue == Timeout.InfiniteTimeSpan) intervalValue = TimeSpan.MaxValue;
             intervalValue.EnsureIsPositiveFinite("interval");
             var max = RemainingOrDilated(duration);
-            var stop = Now + max;
-            var attempts = 0;
-            var start = Now;
-            while(true)
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            deadline.CancelAfter(max);
+            ExceptionDispatchInfo lastFailure = null;
+            try
+            {
+                while (true)
+                {
+                    deadline.Token.ThrowIfCancellationRequested();
+                    try
+                    {
+                        await assertion().WaitAsync(deadline.Token);
+                        return;
+                    }
+                    catch (Exception ex) when (!deadline.IsCancellationRequested)
+                    {
+                        lastFailure = ExceptionDispatchInfo.Capture(ex);
+                    }
+
+                    await Task.Delay(intervalValue.Min(max), deadline.Token);
+                }
+            }
+            catch (OperationCanceledException) when (deadline.IsCancellationRequested)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                attempts++;
-                try
-                {
-                    await assertion();
-                    return;
-                }
-                catch(Exception)
-                {
-                    var stopped = Now;
-                    if (stopped >= stop)
-                    {
-                        Sys.Log.Warning("AwaitAssert failed, timeout [{0}] is over after [{1}] attempts and [{2}] elapsed time", max, attempts, stopped - start);
-                        throw;
-                    }
-                }
-                
-                var t = (stop - Now).Min(intervalValue);
-                await Task.Delay(t, cancellationToken);
+                lastFailure?.Throw();
+                throw new TimeoutException($"AwaitAssert did not complete within [{max}].");
             }
         }
     }

@@ -5,9 +5,12 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Akka.Actor;
 using Akka.Event;
 using Akka.Persistence.Journal;
@@ -15,24 +18,62 @@ using Akka.Streams.Actors;
 
 namespace Akka.Persistence.Query.InMemory
 {
-    internal sealed class CurrentPersistenceIdsPublisher : ActorPublisher<string>, IWithUnboundedStash
+    internal abstract class AbstractPersistenceIdsPublisher : ActorPublisher<string>, IWithUnboundedStash
+    {
+        private readonly IActorRef _journalRef;
+        private readonly CancellationTokenSource _stopping = new();
+
+        public IStash Stash { get; set; } = null!;
+
+        protected AbstractPersistenceIdsPublisher(string writeJournalPluginId)
+        {
+            _journalRef = Persistence.Instance.Apply(Context.System).JournalFor(writeJournalPluginId);
+        }
+
+        protected void QueryIds(int offset)
+            => _ = QueryIdsAsync(offset, Self, _stopping.Token);
+
+        private async Task QueryIdsAsync(int offset, IActorRef publisher, CancellationToken cancellationToken)
+        {
+            try
+            {
+                // The journal replies to ReplyTo, which must be the temporary actor created by Ask.
+                var result = await _journalRef.Ask<MemoryJournal.CurrentPersistenceIds>(
+                    replyTo => new MemoryJournal.SelectCurrentPersistenceIds(offset, replyTo), null, cancellationToken)
+                    .ConfigureAwait(false);
+                publisher.Tell(result);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // The publisher has stopped. No failure to retry.
+            }
+            catch (Exception ex)
+            {
+                publisher.Tell(new Status.Failure(ex));
+            }
+        }
+
+        protected override void PostStop()
+        {
+            _stopping.Cancel();
+            _stopping.Dispose();
+            base.PostStop();
+        }
+    }
+
+    internal sealed class CurrentPersistenceIdsPublisher : AbstractPersistenceIdsPublisher
     {
         public static Props Props(string writeJournalPluginId)
         {
             return Actor.Props.Create(() => new CurrentPersistenceIdsPublisher(writeJournalPluginId));
         }
 
-        private readonly IActorRef _journalRef;
-
         private readonly DeliveryBuffer<string> _buffer;
         private readonly ILoggingAdapter _log;
 
-        public IStash Stash { get; set; }
-
-        public CurrentPersistenceIdsPublisher(string writeJournalPluginId)
+        public CurrentPersistenceIdsPublisher(string writeJournalPluginId) : base(writeJournalPluginId)
         {
             _buffer = new DeliveryBuffer<string>(OnNext);
-            _journalRef = Persistence.Instance.Apply(Context.System).JournalFor(writeJournalPluginId);
             _log = Context.GetLogger();
         }
 
@@ -42,9 +83,7 @@ namespace Akka.Persistence.Query.InMemory
             {
                 case Request _:
                     Become(Initializing);
-                    _journalRef
-                        .Ask<MemoryJournal.CurrentPersistenceIds>(new MemoryJournal.SelectCurrentPersistenceIds(0, Self))
-                        .PipeTo(Self);
+                    QueryIds(0);
                     return true;
                 
                 case Cancel _:
@@ -88,9 +127,7 @@ namespace Akka.Persistence.Query.InMemory
                         _log.Info(msg.Cause, "Current persistence id query failed, retrying");
                     }
                     
-                    _journalRef
-                        .Ask<MemoryJournal.CurrentPersistenceIds>(new MemoryJournal.SelectCurrentPersistenceIds(0, Self))
-                        .PipeTo(Self);
+                    QueryIds(0);
                     return true;
                     
                 default:
@@ -123,7 +160,7 @@ namespace Akka.Persistence.Query.InMemory
         }
     }
     
-    internal sealed class LivePersistenceIdsPublisher : ActorPublisher<string>, IWithUnboundedStash
+    internal sealed class LivePersistenceIdsPublisher : AbstractPersistenceIdsPublisher
     {
         private sealed class Continue
         {
@@ -143,13 +180,10 @@ namespace Akka.Persistence.Query.InMemory
         // when those actors persist again, so remember every id this stream has emitted.
         private readonly HashSet<string> _emittedIds = new();
         private readonly ICancelable _tickCancelable;
-        private readonly IActorRef _journalRef;
         private readonly DeliveryBuffer<string> _buffer;
         private readonly ILoggingAdapter _log;
 
-        public IStash Stash { get; set; }
-
-        public LivePersistenceIdsPublisher(TimeSpan refreshInterval, string writeJournalPluginId)
+        public LivePersistenceIdsPublisher(TimeSpan refreshInterval, string writeJournalPluginId) : base(writeJournalPluginId)
         {
             _log = Context.GetLogger();
             _tickCancelable = Context.System.Scheduler.ScheduleTellRepeatedlyCancelable(
@@ -159,7 +193,6 @@ namespace Akka.Persistence.Query.InMemory
                 Continue.Instance, 
                 Self);
             _buffer = new DeliveryBuffer<string>(OnNext);
-            _journalRef = Persistence.Instance.Apply(Context.System).JournalFor(writeJournalPluginId);
         }
 
         protected override void PostStop()
@@ -174,9 +207,7 @@ namespace Akka.Persistence.Query.InMemory
             {
                 case Request _:
                     Become(Waiting);
-                    _journalRef
-                        .Ask<MemoryJournal.CurrentPersistenceIds>(new MemoryJournal.SelectCurrentPersistenceIds(_lastOrderingOffset, Self))
-                        .PipeTo(Self);
+                    QueryIds(_lastOrderingOffset);
                     return true;
                 
                 case Continue _:
@@ -245,9 +276,7 @@ namespace Akka.Persistence.Query.InMemory
                 
                 case Continue _:
                     Become(Waiting);
-                    _journalRef
-                        .Ask<MemoryJournal.CurrentPersistenceIds>(new MemoryJournal.SelectCurrentPersistenceIds(_lastOrderingOffset, Self))
-                        .PipeTo(Self);
+                    QueryIds(_lastOrderingOffset);
                     return true;
                 
                 case Cancel _:

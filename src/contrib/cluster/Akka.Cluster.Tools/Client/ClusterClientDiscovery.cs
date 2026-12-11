@@ -56,7 +56,7 @@ public class ClusterClientDiscovery: UntypedActor, IWithUnboundedStash, IWithTim
     private readonly TimeSpan _exponentialBackoffMax;
     private readonly TimeSpan _probeTimeout;
     private readonly int _numberOfContacts;
-    private readonly CancellationTokenSource _shutdownCts = new ();
+    private readonly CancellationTokenSource _shutdownCts;
     private int _discoveryFailedBackoffCounter;
 
     /// <summary>
@@ -122,6 +122,8 @@ public class ClusterClientDiscovery: UntypedActor, IWithUnboundedStash, IWithTim
         
         _verboseLogging = _settings.VerboseLogging;
         
+        _shutdownCts = CancellationTokenSource.CreateLinkedTokenSource(
+            Context.System.WithExtension<DiscoveryShutdown, DiscoveryShutdownProvider>().Token);
         Become(Discovering);
     }
 
@@ -137,16 +139,6 @@ public class ClusterClientDiscovery: UntypedActor, IWithUnboundedStash, IWithTim
     {
         base.PreStart();
 
-        var shutdown = CoordinatedShutdown.Get(Context.System);
-        shutdown.AddTask(
-            CoordinatedShutdown.PhaseBeforeServiceUnbind,
-            "stop-cluster-client-discovery",
-            () =>
-            {
-                _shutdownCts.Cancel();
-                return Task.FromResult(Done.Instance);
-            });
-        
         // Kickoff discovery lookup
         Self.Tell(DiscoverTick.Instance);
     }
@@ -154,9 +146,33 @@ public class ClusterClientDiscovery: UntypedActor, IWithUnboundedStash, IWithTim
     protected override void PostStop()
     {
         base.PostStop();
+        _shutdownCts.Cancel();
         _shutdownCts.Dispose();
         _http.Dispose();
         Timers.CancelAll();
+    }
+
+    private sealed class DiscoveryShutdownProvider : ExtensionIdProvider<DiscoveryShutdown>
+    {
+        public override DiscoveryShutdown CreateExtension(ExtendedActorSystem system) => new(system);
+    }
+
+    private sealed class DiscoveryShutdown : IExtension
+    {
+        internal DiscoveryShutdown(ExtendedActorSystem system)
+        {
+            var source = new CancellationTokenSource();
+            Token = source.Token;
+            CoordinatedShutdown.Get(system).AddTask(CoordinatedShutdown.PhaseBeforeServiceUnbind,
+                "stop-cluster-client-discovery", () =>
+                {
+                    source.Cancel();
+                    return Task.FromResult(Done.Instance);
+                });
+            system.RegisterOnTermination(source.Dispose);
+        }
+
+        internal CancellationToken Token { get; }
     }
 
     private async Task<ActorPath?> ResolveContact(

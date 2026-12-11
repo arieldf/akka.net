@@ -5,6 +5,8 @@
 // </copyright>
 //-----------------------------------------------------------------------
 
+#nullable enable
+
 using System;
 using System.Collections.Immutable;
 using System.Linq;
@@ -62,22 +64,21 @@ namespace Akka.Cluster.Metrics
                 if (value < 1 || value > Total)
                     throw new ArgumentException(nameof(value), $"value must be between [1 - {Total}]");
 
-                return _routees[GetIndex(Array.BinarySearch(_buckets, value))];
+                // The first cumulative weight >= value owns this slot. Later equal
+                // bounds belong to zero-weight routees.
+                var lower = 0;
+                var upper = _buckets.Length - 1;
+                while (lower < upper)
+                {
+                    var middle = lower + (upper - lower) / 2;
+                    if (_buckets[middle] < value)
+                        lower = middle + 1;
+                    else
+                        upper = middle;
+                }
+
+                return _routees[lower];
             }
-        }
-
-        /// <summary>
-        /// Converts the result of Arrays.IndexOf into a index in the buckets array
-        /// </summary>
-        private int GetIndex(int i)
-        {
-            if (i >= 0) return i;
-
-            var j = Math.Abs(i + 1);
-            if (j >= _buckets.Length)
-                throw new IndexOutOfRangeException($"Requested index [{i}] is > max index [{_buckets.Length - 1}]");
-
-            return j;
         }
 
         private int[] InitBuckets()

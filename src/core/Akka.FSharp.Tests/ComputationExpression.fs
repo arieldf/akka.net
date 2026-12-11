@@ -148,6 +148,34 @@ let ``While should loop only when condition holds``() =
     |> value
     |> equals 3
 
+[<Fact(DisplayName = "While resumes every receive in the current iteration")>]
+let ``while body can wait twice`` () =
+    let mutable count = 0
+    actor {
+        while count < 3 do
+            let! first = IO<int>.Input
+            let! second = IO<int>.Input
+            count <- count + first + second
+        return count
+    }
+    |> send 1 |> send 2 |> value |> equals 3
+
+[<Fact(DisplayName = "For keeps the enumerator until all receives in the loop complete")>]
+let ``for loop holds enumerator across receives`` () =
+    let mutable disposed = false
+    let items = seq { try yield 1; yield 2 finally disposed <- true }
+    let result = actor {
+        let mutable total = 0
+        for i in items do
+            let! first = IO<int>.Input
+            let! second = IO<int>.Input
+            total <- total + i * (first + second)
+        return total
+    }
+    Assert.False(disposed)
+    result |> send 1 |> send 2 |> send 3 |> send 4 |> value |> equals 17
+    Assert.True(disposed)
+
 [<Fact>]
 let ``Loops without message input should loop``() =
     let count = ref 0
